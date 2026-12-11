@@ -27,6 +27,7 @@ ROOT = pathlib.Path(__file__).parent
 FIX = ROOT / "data" / "bondspot_fixings.json"
 UNITS = ROOT / "data" / "gpwb_units.json"
 OFFICIAL_CSV = ROOT / "data" / "gpwb_1_3y_official.csv"   # official closes (month-ends), from 28 Nov 2022
+START = "2019-12-27"                                    # first fixing day used
 SPLICE = "2022-11-30"                                   # official monthly returns are used after this date
 OUT = ROOT / "data" / "gpwb_1_3y.csv"
 MAT_DAY = {"WS0922": 23}  # every other line matures on the 25th
@@ -109,7 +110,7 @@ def load():
     raw = json.loads(FIX.read_text())
     days = {dt.date.fromisoformat(d): {k: v for k, v in x.items() if k[:2] in ("OK", "PS", "DS", "WS")
                                       and v[0] is not None}
-            for d, x in raw.items() if x}
+            for d, x in raw.items() if x and d >= START}
     return dict(sorted(days.items()))
 
 
@@ -183,7 +184,7 @@ def main():
     print((yr * 100).round(2).to_string())
     eq = build(use_units=False)[0]["level"]
     eq.index = pd.to_datetime(eq.index)
-    for y in ("2021", "2026"):
+    for y in ("2021",):
         a, b = (x.loc[y].iloc[-1] / x.loc[:str(int(y) - 1)].iloc[-1] - 1 for x in (df["level"], eq))
         print(f"{y}: official units {a:+.2%}, equal units {b:+.2%}")
     print((monthly().groupby(lambda x: x.year)[["bench", "cash"]].apply(lambda g: (1 + g).prod() - 1) * 100).round(2).to_string())

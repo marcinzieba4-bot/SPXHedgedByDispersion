@@ -52,11 +52,11 @@ def main():
     hist = json.loads(OUT.read_text()) if OUT.exists() else {}
     todo = [d0 + dt.timedelta(days=i) for i in range((d1 - d0).days + 1)]
     todo = [d for d in todo if d.weekday() < 5 and d.isoformat() not in hist]
-    with ThreadPoolExecutor(4) as ex:  # 4 polite workers
+    with ThreadPoolExecutor(1) as ex:  # one request at a time
         for n, (d, x) in enumerate(ex.map(fetch_retry, todo), 1):
             if x is not None:
                 hist[d.isoformat()] = x
-            if n % 200 == 0:
+            if n % 25 == 0:
                 OUT.write_text(json.dumps(dict(sorted(hist.items()))))
                 print(d, len(hist), flush=True)
     OUT.write_text(json.dumps(dict(sorted(hist.items()))))
