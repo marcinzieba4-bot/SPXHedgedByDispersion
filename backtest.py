@@ -3,6 +3,7 @@
 Usage:
     python backtest.py            # uses cached data/market.csv
     python backtest.py --download # refreshes market data from Yahoo first
+    python backtest.py --cost high # none | low | average (default) | high
 
 Outputs: results/*.png, results/stats.md, results/history.csv
 """
@@ -58,21 +59,48 @@ def load():
 
 
 # ---------------------------------------------------------------- portfolio
-def rebalanced(r, w, freq="M"):
-    """Fixed-weight portfolio, weights drift between rebalances. freq: D/M/Q/None."""
+# Cost assumptions (average / typical; columns are [SPX leg, CIEQPU leg]).
+#   fee: running cost per year  - SPX: ETF/futures carry; CIEQPU: swap / index access fee
+#   tc : cost per unit of notional traded (half-spread + commission / swap resize)
+COSTS = {
+    "none": {"fee": [0.0, 0.0], "tc": [0.0, 0.0]},
+    "low": {"fee": [0.0003, 0.0040], "tc": [0.0001, 0.0005]},
+    "average": {"fee": [0.0007, 0.0075], "tc": [0.0002, 0.0015]},
+    "high": {"fee": [0.0015, 0.0125], "tc": [0.0005, 0.0030]},
+}
+
+
+def rebalanced(r, w, freq="M", cost="average", detail=False):
+    """Fixed-weight portfolio, weights drift between rebalances. freq: D/M/Q/None.
+
+    Running fees accrue daily on each leg; trading cost is charged on the notional
+    traded at inception and at every rebalance.
+    """
     w = np.asarray(w, float)
-    cur, out, idx = w.copy(), [], r.index
-    for i, (d, row) in enumerate(r.iterrows()):
+    fee, tc = (np.asarray(COSTS[cost][k], float) for k in ("fee", "tc"))
+    cur = w * (1 - (w * tc).sum())          # entry cost
+    out, idx, traded, paid = [], r.index, 0.0, (w * tc).sum()
+    vals = r.values - fee / ANN
+    for i in range(len(idx)):
         if i > 0:
-            p, q = idx[i - 1], d
-            new_period = (freq == "D" or (freq == "M" and p.month != q.month)
-                          or (freq == "Q" and p.quarter != q.quarter))
-            if new_period:
-                cur = w.copy() * cur.sum()
-        cur = cur * (1 + row.values)
+            p, q = idx[i - 1], idx[i]
+            if (freq == "D" or (freq == "M" and p.month != q.month)
+                    or (freq == "Q" and p.quarter != q.quarter)):
+                tot = cur.sum()
+                trade = np.abs(w * tot - cur)
+                c = (trade * tc).sum()
+                traded += trade.sum() / tot
+                paid += c / tot
+                cur = w * (tot - c)
+        cur = cur * (1 + vals[i])
         out.append(cur.sum())
     nav = pd.Series(out, index=idx)
-    return nav.pct_change().fillna(nav.iloc[0] / w.sum() - 1)
+    ret = nav.pct_change().fillna(nav.iloc[0] - 1)
+    if detail:
+        yrs = len(idx) / ANN
+        return ret, {"turnover": traded / yrs, "trading cost": paid / yrs,
+                     "running fees": float((w * fee).sum())}
+    return ret
 
 
 def dd(nav):
@@ -236,26 +264,49 @@ def main():
     rf = (df["IRX"] / 100 / ANN).reindex(r2.index)
     spx, cq = r2["SP500TR"], r2["CIEQPU"]
 
-    r = pd.DataFrame({"SPX TR": spx, "CIEQPU": cq, "50/50": rebalanced(r2, [0.5, 0.5], "M")})
+    scen = sys.argv[sys.argv.index("--cost") + 1] if "--cost" in sys.argv else "average"
+    reb = lambda w, f="M", c=scen, **k: rebalanced(r2, w, f, c, **k)
+
+    # all three series are net of costs: single assets are buy-and-hold with running fees
+    base, info = reb([0.5, 0.5], detail=True)
+    r = pd.DataFrame({"SPX TR": reb([1, 0], None), "CIEQPU": reb([0, 1], None), "50/50": base})
+    spx_n, cq_n = r["SPX TR"], r["CIEQPU"]
     navs = {n: (1 + r[n]).cumprod() for n in r}
     yr = charts(navs, r, df)
 
     variants = pd.DataFrame({
-        "50/50 daily rebal": rebalanced(r2, [0.5, 0.5], "D"),
-        "50/50 quarterly rebal": rebalanced(r2, [0.5, 0.5], "Q"),
-        "50/50 buy & hold": rebalanced(r2, [0.5, 0.5], None),
-        "100% SPX + 50% CIEQPU overlay": spx + 0.5 * cq,
+        "50/50 daily rebal": reb([0.5, 0.5], "D"),
+        "50/50 quarterly rebal": reb([0.5, 0.5], "Q"),
+        "50/50 buy & hold": reb([0.5, 0.5], None),
+        "100% SPX + 50% CIEQPU overlay": spx_n + 0.5 * cq_n,
     })
-    S = pd.DataFrame({n: stats(r[n], rf, spx) for n in r})
-    V = pd.DataFrame({n: stats(variants[n], rf, spx) for n in variants})
+    S = pd.DataFrame({n: stats(r[n], rf, spx_n) for n in r})
+    V = pd.DataFrame({n: stats(variants[n], rf, spx_n) for n in variants})
 
     post = r.loc["2021":]
     X = pd.DataFrame({n: stats(post[n], rf.loc["2021":], post["SPX TR"]) for n in r})
 
+    # cost sensitivity of the 50/50 monthly portfolio
+    keys = ["CAGR", "Volatility", "Sharpe (vs T-bill)", "Max drawdown"]
+    C = {}
+    for c in COSTS:
+        rr, inf = reb([0.5, 0.5], "M", c, detail=True)
+        s = stats(rr, rf, spx)
+        C[c] = {**{k: fmt(k, s[k]) for k in keys},
+                "Turnover / yr (two-way)": f"{inf['turnover']:.0%}",
+                "Running fees / yr": f"{inf['running fees']:.2%}",
+                "Trading cost / yr": f"{inf['trading cost']:.2%}"}
+    C = pd.DataFrame(C)
+    A = pd.DataFrame({c: {"SPX running fee / yr": f"{v['fee'][0]:.2%}",
+                          "CIEQPU running fee / yr": f"{v['fee'][1]:.2%}",
+                          "SPX cost per trade": f"{v['tc'][0] * 1e4:.0f} bp",
+                          "CIEQPU cost per trade": f"{v['tc'][1] * 1e4:.0f} bp"}
+                      for c, v in COSTS.items() if c != "none"})
+
     # weight sweep
     rows = {}
     for w in np.arange(0, 1.01, 0.1):
-        s = stats(rebalanced(r2, [1 - w, w], "M"), rf, spx)
+        s = stats(reb([1 - w, w]), rf, spx_n)
         rows[f"{w:.0%}"] = {k: s[k] for k in ["CAGR", "Volatility", "Sharpe (vs T-bill)",
                                              "Max drawdown", "Calmar", "Beta to SPX"]}
     W = pd.DataFrame(rows)
@@ -278,7 +329,9 @@ def main():
 
     out = [
         f"Sample: {r.index[0]:%Y-%m-%d} to {r.index[-1]:%Y-%m-%d} ({len(r)} trading days). "
-        "No transaction costs or fees. 50/50 = monthly rebalanced.",
+        f"All series net of costs (scenario: {scen}). 50/50 = monthly rebalanced.",
+        "\n## Cost assumptions\n", md_table(A),
+        "\n## 50/50 monthly rebalanced under each cost scenario\n", md_table(C),
         "\n## Risk statistics\n", md_table(S, fmt),
         "\n## Calendar-year returns\n", md_table(yr, lambda k, v: f"{v:.1%}"),
         "\n## S&P 500 drawdown episodes (> 8%), peak to trough\n", md_table(E),
