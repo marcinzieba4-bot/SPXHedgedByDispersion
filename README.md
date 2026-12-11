@@ -9,7 +9,7 @@ The two risk legs form a 70/30 pair (70% S&P 500, 30% CIEQPU). CIEQPU is held at
 - S&P 500 is the total-return index (`^SP500TR`). Sharpe ratios are measured against the 13-week T-bill.
 - Alpha is the portfolio's return minus the return of 100% GPWB 1-3Y (`GPWB-B1Y3Y`).
 
-Run `python backtest.py`, then `python alpha_overlay.py` and `python make_pdf.py`. Outputs land in `results/`.
+Run `python backtest.py`, then `python alpha_overlay.py`, `python alpha_ivskew.py` and `python make_pdf.py`. Outputs land in `results/`.
 
 ## Summary
 
@@ -19,7 +19,7 @@ Run `python backtest.py`, then `python alpha_overlay.py` and `python make_pdf.py
 - **2022 was a losing year against the index (-1.60%)**: the equity leg cost 3.8% and CIEQPU recovered 2.2% of it. The other six years were ahead.
 - **The hedge does its job in sell-offs**: the pair lost 4% in the COVID crash and 12% in the 2022 bear market, against 34% and 25% for the S&P 500.
 - **Tracking error is large for a short-bond portfolio.** The worst month against the index was -1.8% and the deepest shortfall -3.5%. The size can be scaled down in the same 70/30 proportion (note below).
-- **Stock selection in the equity leg adds to alpha** (note below).
+- **Stock selection in the equity leg adds to alpha** (note below). Part 3 shows a version where the equity leg is the long side of the Long/Short IV Skew strategy: in simulation it raises alpha from about +3.0% to +4.6% a year and turns 2022 positive.
 
 # Part 1: the 70/30 pair
 
@@ -293,7 +293,102 @@ Two cautions: selection can also subtract by the same amounts, and CIEQPU is bui
 - **FX hedging is assumed** (rolling USD/PLN forwards, cost already inside the formula through the two cash rates). Unhedged, USD/PLN moves would add roughly 2.5% of tracking error for no expected return.
 - **Duration.** If the 73.3% simply holds index bonds, portfolio duration is about 1.5 against 2.0, a short-duration position of half a year. Extending the bond part, or holding the legs unfunded (S&P 500 futures, CIEQPU on swap) over a full bond portfolio, removes it.
 
-# Part 3: why it works
+# Part 3: variant with the Long/Short IV Skew long side as the equity leg
+
+This is an addition to the base case, not a replacement. The 18.7% equity leg is run as the **long side of the Long/Short IV Skew strategy** (its "18 longs, unhedged" series) instead of the S&P 500 index. CIEQPU stays at 8% and bonds at 73.3%. Run `python alpha_ivskew.py` to reproduce (`results/ivskew.md`).
+
+The strategy holds up to 18 large US stocks, at most one per sector in each of two sleeves (momentum and reversal), chosen from the options market's implied-volatility skew and rebuilt about every three weeks. Its daily series ends on 4 Dec 2026, so both versions below are measured from 3 Jan 2020 to that date; the S&P 500 figures therefore differ slightly from Part 2, which runs to 10 Dec.
+
+**Read the numbers with this in mind:** the long-side series is a simulation, not live trading. It uses today's index constituents, which flatters past returns, and assumes 10 bp per side in costs with no market impact. The haircut table at the end of this part shows what is left if the edge is smaller.
+
+## The equity leg and the pair
+
+|  | S&P 500 | IV Skew long side | 70/30 S&P 500 + CIEQPU | 70/30 IV Skew long + CIEQPU |
+|---|---:|---:|---:|---:|
+| Return per year | 14.0% | 23.9% | 16.0% | 22.6% |
+| Volatility | 20.3% | 18.6% | 12.9% | 12.1% |
+| Sharpe (vs T-bill) | 0.61 | 1.09 | 0.99 | 1.51 |
+| Max drawdown | -33.8% | -26.8% | -12.6% | -8.3% |
+| Beta to S&P 500 | 1.00 | 0.76 | 0.55 | 0.39 |
+| Correlation with S&P 500 | 1.00 | 0.83 | 0.86 | 0.66 |
+| Correlation with CIEQPU | -0.36 | -0.36 | 0.14 | 0.18 |
+
+Over this sample the long side beat the S&P 500 by 9.5% a year (5.3% a year since 2021), with slightly lower volatility and a beta of 0.76. Its correlation with CIEQPU is the same as the index's (-0.36), so the hedge still works against it.
+
+## Alpha vs 100% GPWB 1-3Y: both versions
+
+|  | S&P 500 version | IV Skew long version |
+|---|---:|---:|
+| Alpha per year, 2020-26 | +3.04% | +4.60% |
+| Alpha per year, 2021-26 | +2.00% | +2.86% |
+| Tracking error, 2020-26 | 2.85% | 3.19% |
+| Tracking error, 2021-26 | 2.58% | 2.44% |
+| Information ratio, 2020-26 | 1.07 | 1.43 |
+| Information ratio, 2021-26 | 0.78 | 1.17 |
+| Months ahead of index | 67% | 67% |
+| Rolling 12M periods ahead | 88% | 97% |
+| Worst month vs index | -1.81% | -1.54% |
+| Worst 12M vs index | -1.68% | -1.42% |
+| Deepest shortfall vs index | -3.53% | -2.17% |
+| Correlation with S&P 500, 2020-26 | +0.77 | +0.47 |
+| Avg monthly alpha, S&P 500 up | +0.67% | +0.67% |
+| Avg monthly alpha, S&P 500 down | -0.40% | -0.07% |
+
+![Cumulative alpha, both versions](results/ivskew_cumulative.png)
+
+## Alpha by year
+
+| Year | S&P 500 version, total alpha | IV Skew long leg (18.7%) | CIEQPU leg (8%) | IV Skew version, total alpha | Added by stock selection |
+|---|---:|---:|---:|---:|---:|
+| 2020 | +9.21% | +8.86% | +5.87% | +14.74% | +5.53% |
+| 2021 | +4.98% | +4.75% | +0.33% | +5.08% | +0.10% |
+| 2022 | -1.60% | -0.26% | +2.22% | +1.96% | +3.57% |
+| 2023 | +1.99% | +1.82% | -1.43% | +0.39% | -1.61% |
+| 2024 | +2.14% | +3.97% | -1.02% | +2.95% | +0.81% |
+| 2025 | +2.90% | +2.91% | +0.67% | +3.58% | +0.68% |
+| 2026 YTD | +1.65% | +2.22% | +0.95% | +3.17% | +1.51% |
+| **Average per year** | +3.04% | +3.47% | +1.08% | +4.55% | +1.51% |
+
+![Alpha by year, both versions](results/ivskew_by_year.png)
+
+- **Every year is ahead of the index, including 2022** (+1.96% against -1.60% with the S&P 500), because the long side lost far less than the index that year.
+- **Selection added about 1.5% of alpha a year on average**, but not every year: it subtracted 1.6% in 2023, when the index was led by a few very large stocks.
+- **2020 is very large (+14.7%)**, with 5.5 points from selection on top of 5.9 from CIEQPU. Treat it as the top of the range, not a typical year.
+
+## Monthly alpha, IV Skew version
+
+In % of the whole portfolio, versus 100% index. The Year column is the sum of the months.
+
+| Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Year |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2020 | +0.36 | -0.03 | +4.08 | +2.68 | +1.25 | +1.39 | +0.35 | +2.23 | -0.96 | -0.26 | +3.03 | +0.62 | +14.74 |
+| 2021 | +0.26 | +0.95 | +0.84 | +0.22 | +0.48 | +0.50 | -0.25 | +0.46 | -0.57 | +0.45 | +0.71 | +1.03 | +5.08 |
+| 2022 | -0.65 | +0.69 | +1.10 | -0.13 | +0.29 | -1.54 | +1.00 | -0.08 | -1.28 | +1.45 | +2.08 | -0.98 | +1.96 |
+| 2023 | +0.44 | -0.64 | -0.14 | -0.08 | -0.09 | +0.99 | +0.82 | -0.76 | -1.24 | -0.19 | +0.47 | +0.81 | +0.39 |
+| 2024 | -0.12 | +0.90 | +0.40 | -0.25 | +0.16 | +0.02 | +0.55 | -0.08 | +0.52 | -0.02 | +1.04 | -0.18 | +2.95 |
+| 2025 | +0.21 | +0.10 | -0.74 | +0.90 | +1.23 | +0.14 | +0.27 | +0.39 | +0.61 | +0.50 | -0.29 | +0.25 | +3.58 |
+| 2026 | +1.67 | +1.06 | -1.31 | +0.22 | +0.88 | +0.58 | +0.10 | -0.55 | -0.68 | +0.22 | +0.61 | +0.38 | +3.17 |
+
+## Expected alpha if the selection edge is smaller than in the backtest
+
+| Assumption | Long side beats S&P 500 by | Total alpha, ex-COVID history | Total alpha, conservative |
+|---|---:|---:|---:|
+| Selection edge as in history | 5.3% | +2.81% | +1.47% |
+| Half the historical edge | 2.7% | +2.32% | +0.97% |
+| A quarter of the historical edge | 1.3% | +2.07% | +0.72% |
+| No edge (same as S&P 500 version) | 0.0% | +1.82% | +0.47% |
+
+
+"Ex-COVID history" uses 2021-26 returns for the S&P 500 and CIEQPU; "conservative" assumes equities earn 4% over cash and CIEQPU earns cash. Each 1% a year by which the long side beats the S&P 500 adds 0.19% of alpha. Even at a quarter of the backtested edge the variant adds about 0.25% a year over the S&P 500 version; if the long side lags the index, it subtracts at the same rate.
+
+## What changes in practice
+
+- **Concentration.** Up to 18 stocks instead of 500. Single-stock events will show up in monthly alpha in a way they do not with the index.
+- **Hedge match.** CIEQPU is built on S&P 500 index and constituent options. It protects against market sell-offs, not against losses specific to the 18 names. The long side's lower beta (0.76) means the 70/30 pair runs at a beta of about 0.4.
+- **Turnover and costs.** The basket is rebuilt about every three weeks; the series already charges 10 bp per side, but real costs depend on size.
+- **Track record.** There is no live history. A period of running it alongside the S&P 500 version would show how much of the backtested edge is real.
+
+# Part 4: why it works
 
 ## Why a put-spread dispersion can work as an equity hedge
 
@@ -361,3 +456,4 @@ These gains outweigh the loss from correlation rising. The correlation premium i
 - [Dispersion trading - Quantpedia](https://quantpedia.com/strategies/dispersion-trading)
 - [Cboe S&P 500 Dispersion Index methodology](https://cdn.cboe.com/resources/indices/documents/methodology-the-dispersion-index.pdf)
 - [GPWB-B1Y3Y index factsheet - GPW Benchmark](https://gpwbenchmark.pl/en-karta-indeksu?isin=PL9999996652)
+- [Long/Short IV Skew tear sheet - ZembiHF](https://zembihf.xyz/Strategies/LongShortIVSkew/)
