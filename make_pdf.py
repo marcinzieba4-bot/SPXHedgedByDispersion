@@ -9,15 +9,16 @@ CSS = """
 @page { size: A4; margin: 16mm 15mm; }
 body { font: 10.5pt/1.5 -apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif; color: #191919; }
 h1 { font-size: 20pt; margin: 0 0 8pt; }
-h2 { font-size: 14pt; margin: 18pt 0 6pt; border-bottom: 1px solid #e6e6e6; padding-bottom: 3pt; break-after: avoid; }
+h2 { font-size: 14pt; margin: 18pt 0 6pt; border-bottom: 1px solid #e6e6e6; padding-bottom: 3pt; break-after: avoid; break-inside: avoid; }
 h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
 p, li { orphans: 3; widows: 3; }
 p:has(> strong:only-child) { break-after: avoid; margin-bottom: 2pt; }
 img { max-width: 100%; display: block; margin: 8pt auto; break-inside: avoid; }
 table { border-collapse: collapse; margin: 8pt 0; font-size: 9.5pt; white-space: nowrap; break-inside: avoid; font-variant-numeric: tabular-nums; }
 th, td { padding: 3pt 6pt; border-bottom: 1px solid #e6e6e6; }
+th, td:first-child { white-space: normal; }
 th { text-align: left; color: #666; font-weight: 600; border-bottom: 1px solid #999; }
-pre { background: #f5f5f5; padding: 8pt; border-radius: 4px; font-size: 9.5pt; break-inside: avoid; }
+pre { background: #f5f5f5; padding: 8pt; border-radius: 4px; font-size: 8.5pt; break-inside: avoid; }
 code { font-family: Menlo, Consolas, monospace; font-size: 9.5pt; }
 a { color: #257de0; text-decoration: none; }
 """

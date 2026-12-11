@@ -2,9 +2,10 @@
 
 Run backtest.py first (uses results/history.csv). Outputs results/alpha_*.png, results/alpha.md
 
-Active return vs benchmark = 16% x [ (sleeve - USD cash) - (benchmark - PLN cash) ]
-where sleeve = 50/50 S&P 500 / CIEQPU, monthly rebalanced, net of costs, FX-hedged to PLN
-(hedged return = USD return - USD cash + PLN cash).
+Alpha = portfolio (84% benchmark + 8% S&P 500 + 8% CIEQPU, reset monthly) minus 100% benchmark
+      = 8% x [(S&P 500 - USD cash) - (benchmark - PLN cash)]
+      + 8% x [(CIEQPU  - USD cash) - (benchmark - PLN cash)]
+Both legs net of costs and FX-hedged to PLN (hedged return = USD return - USD cash + PLN cash).
 """
 from pathlib import Path
 
@@ -18,7 +19,6 @@ import pandas as pd
 import backtest as bt
 
 OUT = bt.OUT
-W_SLEEVE = 0.16                 # 8% SPX + 8% CIEQPU
 BENCH_YTM = 0.0492              # GPWB-B1Y3Y yield to maturity, GPW Benchmark stats 28 Oct 2026
 BENCH_DUR = 2.02                # modified duration
 PLN_CASH = 0.0389               # WIBOR 3M, 6 Nov 2026
@@ -28,9 +28,14 @@ ERP = 0.04                      # forward equity risk premium used in the conser
 h = pd.read_csv(OUT / "history.csv", index_col=0, parse_dates=True)
 df = bt.load()
 rf = (df["IRX"] / 100 / bt.ANN).reindex(h.index)
-ex = pd.DataFrame({"sleeve": h["50/50 ret"] - rf, "spx": h["SPX TR ret"] - rf, "cq": h["CIEQPU ret"] - rf})
+ex = pd.DataFrame({"spx": h["SPX TR ret"] - rf, "cq": h["CIEQPU ret"] - rf})
 mex = (1 + ex).resample("ME").prod() - 1                       # monthly excess over USD cash
-active = W_SLEEVE * (mex["sleeve"] - BENCH_PREMIUM / 12)       # monthly active return vs benchmark
+W = 0.08                                                       # weight of each leg, reset monthly
+# Active return vs 100% benchmark, by leg: each 8% replaces 8% of benchmark bonds
+leg = pd.DataFrame({"S&P 500 (8%)": W * (mex["spx"] - BENCH_PREMIUM / 12),
+                    "CIEQPU (8%)": W * (mex["cq"] - BENCH_PREMIUM / 12)})
+active = leg.sum(axis=1)
+LEGCOL = {"S&P 500 (8%)": bt.COL["SPX TR"], "CIEQPU (8%)": bt.COL["CIEQPU"]}
 
 
 def ann(x):
@@ -41,77 +46,104 @@ def summary(a):
     te = a.std() * np.sqrt(12)
     cum = (1 + a).cumprod()
     r12 = (1 + a).rolling(12).apply(np.prod, raw=True) - 1
-    return {"Alpha per year": f"{ann(a):.2%}", "Tracking error": f"{te:.2%}",
+    return {"Alpha per year": f"{ann(a):+.2%}", "Tracking error": f"{te:.2%}",
             "Information ratio": f"{a.mean() * 12 / te:.2f}",
             "Months ahead of benchmark": f"{(a > 0).mean():.0%}",
             "Rolling 12M periods ahead": f"{(r12.dropna() > 0).mean():.0%}",
-            "Worst month vs benchmark": f"{a.min():.2%}", "Best month vs benchmark": f"{a.max():.2%}",
-            "Worst 12M vs benchmark": f"{r12.min():.2%}",
-            "Deepest shortfall vs benchmark": f"{(cum / cum.cummax() - 1).min():.2%}"}
+            "Worst month vs benchmark": f"{a.min():+.2%}", "Best month vs benchmark": f"{a.max():+.2%}",
+            "Worst 12M vs benchmark": f"{r12.min():+.2%}",
+            "Deepest shortfall vs benchmark": f"{(cum / cum.cummax() - 1).min():+.2%}"}
 
 
-H = pd.DataFrame({"2020-2026 (full)": summary(active), "2021-2026 (ex-COVID)": summary(active.loc["2021":])})
+def cols(d):
+    return pd.DataFrame({"Total (8% + 8%)": summary(d.sum(axis=1)), **{c: summary(d[c]) for c in d}})
 
-# forward scenarios: sleeve excess return over USD cash, per year
-te = active.loc["2021":].std() * np.sqrt(12)
+
+H = cols(leg)
+HX = cols(leg.loc["2021":])
+
+# forward scenarios: each leg's return over USD cash, per year
 scen = {
-    "History repeats (2020-26)": ann(mex["sleeve"]),
-    "Ex-COVID history (2021-26)": ann(mex["sleeve"].loc["2021":]),
-    "Conservative: equities +4% over cash, CIEQPU = cash": 0.5 * ERP,
-    "Bad: equities = cash, CIEQPU bleeds as in 2023-24": 0.5 * ann(mex["cq"].loc["2023":"2024"]),
+    "History repeats (2020-26)": (ann(mex["spx"]), ann(mex["cq"])),
+    "Ex-COVID history (2021-26)": (ann(mex["spx"].loc["2021":]), ann(mex["cq"].loc["2021":])),
+    "Conservative: equities +4% over cash, CIEQPU = cash": (ERP, 0.0),
+    "Bad: equities = cash, CIEQPU bleeds as in 2023-24": (0.0, ann(mex["cq"].loc["2023":"2024"])),
 }
 rows = {}
-for k, s in scen.items():
-    a = W_SLEEVE * (s - BENCH_PREMIUM)
-    rows[k] = {"Sleeve excess over cash": f"{s:.1%}", "Expected alpha": f"{a:+.2%}",
-               "Benchmark (yield)": f"{BENCH_YTM:.2%}", "Expected portfolio return": f"{BENCH_YTM + a:.2%}",
-               "Information ratio": f"{a / te:.2f}"}
+for k, (s, c) in scen.items():
+    a_s, a_c = W * (s - BENCH_PREMIUM), W * (c - BENCH_PREMIUM)
+    rows[k] = {"S&P 500 over cash": f"{s:.1%}", "CIEQPU over cash": f"{c:.1%}",
+               "Alpha from S&P 500 (8%)": f"{a_s:+.2%}", "Alpha from CIEQPU (8%)": f"{a_c:+.2%}",
+               "Total alpha": f"{a_s + a_c:+.2%}", "Portfolio return": f"{BENCH_YTM + a_s + a_c:.2%}"}
 S = pd.DataFrame(rows).T
 
-yr = ((1 + active).groupby(active.index.year).prod() - 1)
-Y = pd.DataFrame({"Alpha vs benchmark": yr.map(lambda v: f"{v:+.2%}"),
-                  "from S&P 500 (8%)": (0.08 * ((1 + mex["spx"]).groupby(mex.index.year).prod() - 1 - BENCH_PREMIUM)).map(lambda v: f"{v:+.2%}"),
-                  "from CIEQPU (8%)": (0.08 * ((1 + mex["cq"]).groupby(mex.index.year).prod() - 1 - BENCH_PREMIUM)).map(lambda v: f"{v:+.2%}")})
+# yearly alpha (sum of monthly alpha, so the two legs add up to the total)
+yl = leg.groupby(leg.index.year).sum()
+yl.loc["Average per year"] = leg.sum() / (len(leg) / 12)
+Y = yl.assign(**{"Total alpha": yl.sum(axis=1)}).map(lambda v: f"{v:+.2%}")
+yl = yl.drop(index="Average per year")
 
-# weight sensitivity (ex-COVID history and conservative case)
+
+def month_grid(a):
+    g = a.groupby([a.index.year, a.index.month]).first().unstack()
+    g.columns = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][:len(g.columns)]
+    g["Year"] = a.groupby(a.index.year).sum()
+    return g.map(lambda v: "" if pd.isna(v) else f"{v * 100:+.2f}".replace("-0.00", "0.00").replace("+0.00", "0.00"))
+
+
+M = {"Total (8% S&P 500 + 8% CIEQPU)": month_grid(active), **{c: month_grid(leg[c]) for c in leg}}
+
+# scaling
 wrows = {}
 for w in [0.04, 0.08, 0.12, 0.16]:
-    a = 2 * w * (mex["sleeve"].loc["2021":] - BENCH_PREMIUM / 12)
+    a = leg.loc["2021":].sum(axis=1) * w / W
     wrows[f"{w:.0%} + {w:.0%}"] = {"Alpha, ex-COVID history": f"{ann(a):+.2%}",
-                                  "Alpha, conservative": f"{2 * w * (0.5 * ERP - BENCH_PREMIUM):+.2%}",
+                                  "Alpha, conservative": f"{w * (ERP - 2 * BENCH_PREMIUM):+.2%}",
                                   "Tracking error": f"{a.std() * np.sqrt(12):.2%}",
-                                  "Worst month vs benchmark": f"{a.min():.2%}"}
+                                  "Worst month vs benchmark": f"{a.min():+.2%}"}
 Wt = pd.DataFrame(wrows).T
+# stock selection in the equity leg: extra alpha per 1% of outperformance vs S&P 500
+SEL = pd.DataFrame({f"{x:.0%}": {"Extra alpha at 8% equity weight": f"{W * x:+.2%}"} for x in [0.01, 0.02, 0.03, 0.05]}).T
 
-txt = ["## Inputs\n", f"- Benchmark GPWB-B1Y3Y: yield {BENCH_YTM:.2%}, modified duration {BENCH_DUR}",
+txt = ["Alpha = (84% GPWB 1-3Y + 8% S&P 500 + 8% CIEQPU) minus 100% GPWB 1-3Y.",
+       "\n## Inputs\n", f"- Benchmark GPWB-B1Y3Y: yield {BENCH_YTM:.2%}, modified duration {BENCH_DUR}",
        f"- PLN cash (WIBOR 3M): {PLN_CASH:.2%}; benchmark premium over cash {BENCH_PREMIUM:.2%}",
-       "\n## Forward scenarios\n", bt.md_table(S), "\n## Historical active return vs benchmark\n", bt.md_table(H),
-       "\n## Alpha by calendar year\n", bt.md_table(Y), "\n## Sleeve size\n", bt.md_table(Wt)]
+       "\n## Forward scenarios\n", bt.md_table(S),
+       "\n## Alpha by calendar year (sum of monthly alpha)\n", bt.md_table(Y),
+       *[x for k, g in M.items() for x in (f"\n## Monthly alpha, % of portfolio: {k}\n", bt.md_table(g))],
+       "\n## Historical alpha statistics, 2020-2026\n", bt.md_table(H),
+       "\n## Historical alpha statistics, 2021-2026 (ex-COVID)\n", bt.md_table(HX),
+       "\n## Scaling the sleeve\n", bt.md_table(Wt),
+       "\n## Stock selection: S&P 500 leg outperformance per year\n", bt.md_table(SEL)]
 (OUT / "alpha.md").write_text("\n".join(txt) + "\n")
 print("\n".join(txt))
 
-# charts
-cum = (1 + active).cumprod() - 1
-fig, ax = plt.subplots(figsize=(10, 4.2))
-ax.fill_between(cum.index, cum, 0, color=bt.COL["50/50"], alpha=0.2, lw=0)
-ax.plot(cum.index, cum, color=bt.COL["50/50"], lw=2)
+# charts ------------------------------------------------------------------
+cum = leg.cumsum().assign(Total=active.cumsum())
+fig, ax = plt.subplots(figsize=(10, 4.4))
+for c in leg:
+    ax.plot(cum.index, cum[c], color=LEGCOL[c], lw=2, label=c)
+ax.plot(cum.index, cum["Total"], color=bt.COL["50/50"], lw=2.4, label="Total alpha")
 ax.axhline(0, color=bt.INK2, lw=0.8)
 ax.yaxis.set_major_formatter(mt.PercentFormatter(1, decimals=0))
-ax.annotate(f"{cum.iloc[-1]:+.1%}", (cum.index[-1], cum.iloc[-1]), xytext=(6, 0),
-            textcoords="offset points", va="center", fontsize=9)
-ax.set_title("Cumulative return ahead of the GPWB 1-3Y benchmark: 8% S&P 500 + 8% CIEQPU sleeve")
+bt.end_labels(ax, {**{c: cum[c] for c in leg}, "Total": cum["Total"]}, lambda v: f"{v:+.1%}")
+ax.legend(frameon=False, loc="upper left", ncol=3)
+ax.set_title("Cumulative alpha vs 100% GPWB 1-3Y (sum of monthly alpha)")
 ax.margins(x=0.01)
 fig.savefig(OUT / "alpha_cumulative.png"); plt.close(fig)
 
-fig, ax = plt.subplots(figsize=(10, 3.8))
-x = np.arange(len(yr))
-b = ax.bar(x, yr, 0.55, color=bt.COL["50/50"])
-for rect, v in zip(b, yr):
-    ax.annotate(f"{v:+.1%}", (rect.get_x() + rect.get_width() / 2, v), xytext=(0, 3 if v >= 0 else -11),
-                textcoords="offset points", ha="center", fontsize=9, color=bt.INK2)
+fig, ax = plt.subplots(figsize=(10, 4.2))
+x, w = np.arange(len(yl)), 0.3
+for i, c in enumerate(leg):
+    b = ax.bar(x + (i - 0.5) * w, yl[c], w * 0.92, color=LEGCOL[c], label=c)
+    for rect, v in zip(b, yl[c]):
+        ax.annotate(f"{v * 100:+.1f}", (rect.get_x() + rect.get_width() / 2, v), xytext=(0, 3 if v >= 0 else -10),
+                    textcoords="offset points", ha="center", fontsize=8, color=bt.INK2)
 ax.axhline(0, color=bt.INK2, lw=0.8)
-ax.set_xticks(x, [f"{y}" + (" YTD" if y == yr.index[-1] else "") for y in yr.index])
+tot = yl.sum(axis=1)
+ax.set_xticks(x, [f"{y}{' YTD' if y == yl.index[-1] else ''}\ntotal {v * 100:+.1f}%" for y, v in zip(yl.index, tot)])
 ax.yaxis.set_major_formatter(mt.PercentFormatter(1, decimals=0))
 ax.grid(axis="x", visible=False)
-ax.set_title("Alpha vs benchmark by calendar year")
+ax.legend(frameon=False, ncol=2, loc="upper right")
+ax.set_title("Alpha vs 100% GPWB 1-3Y by calendar year: contribution of each 8% leg")
 fig.savefig(OUT / "alpha_by_year.png"); plt.close(fig)

@@ -169,75 +169,132 @@ On the 29 worst S&P days CIEQPU fully offset the equity loss; on ordinary down d
 
 If CIEQPU is an excess-return index traded on swap (see caveats), it can be run as an overlay instead: 100% S&P 500 + 50% CIEQPU notional gave 23.8% a year, 19.1% volatility, Sharpe 1.06, max drawdown -16.9% - S&P-like volatility with roughly half the drawdown.
 
-## 8% S&P 500 + 8% CIEQPU inside a Polish 1-3Y bond portfolio (benchmark GPWB 1-3Y)
+## 8% S&P 500 + 8% CIEQPU inside a Polish 1-3Y bond portfolio: alpha vs 100% GPWB 1-3Y
 
-Here the hedged-equity pair is a 16% sleeve inside a portfolio whose other 84% sits in front-end Polish government bonds, measured against the GPWB 1-3Y index (`GPWB-B1Y3Y`). The 84% is assumed to track the benchmark, so all active return comes from the sleeve. Run `python alpha_overlay.py` to reproduce (`results/alpha.md`).
-
-**How alpha is measured.** The sleeve is FX-hedged into PLN, so it earns PLN cash plus its USD return over USD cash. The 16% of bonds it replaces would have earned PLN cash plus the benchmark's premium over cash. So:
+The portfolio is 84% Polish front-end government bonds + 8% S&P 500 + 8% CIEQPU, reset to those weights monthly. **Alpha is the portfolio's return minus the return of holding 100% of the benchmark index, GPWB 1-3Y (`GPWB-B1Y3Y`).** The 84% is assumed to track the index, so alpha comes from the two 8% legs, each of which replaces 8% of index bonds. Run `python alpha_overlay.py` to reproduce (`results/alpha.md`).
 
 ```
-alpha = 16% x [ (sleeve return - USD cash) - (benchmark yield - PLN cash) ]
+alpha = 8% x [ (S&P 500 - USD cash) - (index yield - PLN cash) ]     <- equity leg
+      + 8% x [ (CIEQPU  - USD cash) - (index yield - PLN cash) ]     <- dispersion leg
 ```
 
-Inputs: benchmark yield 4.92% and modified duration 2.02 (GPW Benchmark statistics, 28 Oct 2026); PLN 3M WIBOR 3.89% (6 Nov 2026), so the hurdle the sleeve must beat is 1.03% a year over cash. The sleeve is the 50/50 monthly-rebalanced pair, net of costs, from the sections above.
+Both legs are FX-hedged into PLN, so each earns PLN cash plus its USD return over USD cash; the bonds it replaces would have earned PLN cash plus the index's premium over cash. Inputs: index yield 4.92% and modified duration 2.02 (GPW Benchmark statistics, 28 Oct 2026); PLN 3M WIBOR 3.89% (6 Nov 2026). Each leg therefore has to beat cash by 1.03% a year to add alpha. Both legs are net of costs as in the sections above.
 
-### Expected alpha
+### Expected alpha: what each 8% brings
 
-| Scenario | Sleeve return over cash | Expected alpha | Benchmark yield | Expected portfolio return |
-|---|---:|---:|---:|---:|
-| History repeats (2020-26) | 12.9% | +1.91% | 4.92% | 6.83% |
-| **Ex-COVID history (2021-26)** | **7.1%** | **+0.98%** | **4.92%** | **5.90%** |
-| Conservative: equities +4% over cash, CIEQPU earns cash | 2.0% | +0.16% | 4.92% | 5.08% |
-| Bad: equities earn cash, CIEQPU bleeds as in 2023-24 | -6.9% | -1.26% | 4.92% | 3.66% |
+| Scenario | S&P 500 over cash | CIEQPU over cash | Alpha from 8% S&P 500 | Alpha from 8% CIEQPU | **Total alpha** | Portfolio return |
+|---|---:|---:|---:|---:|---:|---:|
+| History repeats (2020-26) | 10.1% | 12.9% | +0.72% | +0.95% | **+1.67%** | 6.59% |
+| Ex-COVID history (2021-26) | 9.0% | 3.9% | +0.63% | +0.23% | **+0.87%** | 5.79% |
+| Conservative: equities +4% over cash, CIEQPU earns cash | 4.0% | 0.0% | +0.24% | -0.08% | **+0.16%** | 5.08% |
+| Bad: equities earn cash, CIEQPU bleeds as in 2023-24 | 0.0% | -13.7% | -0.08% | -1.18% | **-1.26%** | 3.66% |
 
-A reasonable planning range is **+0.2% to +1.0% a year over the benchmark, with about 1.3% tracking error**. The full-sample figure (+1.9%) leans on the COVID crash and should not be budgeted. Break-even is a sleeve return of about 1% a year over cash.
+Portfolio return = index yield of 4.92% + total alpha. A reasonable planning range is **+0.2% to +0.9% a year over the index, with about 1.3% tracking error**. In normal conditions the equity leg supplies most of the expected alpha (about +0.2% to +0.6% a year); the CIEQPU leg is expected to add little on average and earns its place by paying in equity sell-offs, which is what keeps the total positive in years like 2022.
 
-### What it would have looked like
+### Alpha by year
 
-![Cumulative alpha](results/alpha_cumulative.png)
+Yearly figures are the sum of the monthly alphas, so the two legs add up to the total.
 
-| | 2020-2026 (full) | 2021-2026 (ex-COVID) |
-|---|---:|---:|
-| Alpha per year | 1.89% | 0.99% |
-| Tracking error | 1.86% | 1.28% |
-| Information ratio | 1.02 | 0.77 |
-| Months ahead of benchmark | 64% | 62% |
-| Rolling 12-month periods ahead | 90% | 89% |
-| Worst month vs benchmark | -0.84% | -0.84% |
-| Best month vs benchmark | +3.53% | +1.24% |
-| Worst 12 months vs benchmark | -0.70% | -0.70% |
-| Deepest shortfall vs benchmark | -1.44% | -1.44% |
-
-| Year | Alpha vs benchmark | from S&P 500 (8%) | from CIEQPU (8%) |
+| Year | S&P 500 (8%) | CIEQPU (8%) | Total alpha |
 |---|---:|---:|---:|
-| 2020 | +7.49% | +1.27% | +6.72% |
-| 2021 | +2.35% | +2.20% | +0.33% |
-| 2022 | +0.56% | -1.66% | +2.43% |
-| 2023 | +0.03% | +1.52% | -1.37% |
-| 2024 | +0.33% | +1.43% | -0.98% |
-| 2025 | +1.62% | +0.97% | +0.58% |
-| 2026 YTD | +1.05% | -0.05% | +0.98% |
+| 2020 | +1.43% | +5.87% | +7.30% |
+| 2021 | +1.99% | +0.33% | +2.32% |
+| 2022 | -1.64% | +2.22% | +0.58% |
+| 2023 | +1.47% | -1.43% | +0.04% |
+| 2024 | +1.35% | -1.02% | +0.33% |
+| 2025 | +0.96% | +0.67% | +1.62% |
+| 2026 YTD | +0.03% | +1.03% | +1.05% |
+| **Average per year** | +0.80% | +1.09% | +1.89% |
 
 ![Alpha by year](results/alpha_by_year.png)
 
-The sleeve was ahead of the benchmark in every calendar year, because the two halves take turns: CIEQPU carried 2020 and 2022, the S&P 500 carried 2021, 2023 and 2024. Holding 8% in the S&P 500 alone would have cost 1.66% against the benchmark in 2022; the pair made 0.56%.
+The total was ahead of the index in every calendar year because the legs take turns: CIEQPU carried 2020 and 2022, the S&P 500 carried 2021, 2023 and 2024. Over the full sample the equity leg brought about +0.8% a year and the CIEQPU leg about +1.1%; excluding 2020 it is +0.7% and +0.3%.
 
-### Sleeve size
+![Cumulative alpha](results/alpha_cumulative.png)
 
-| S&P 500 + CIEQPU | Alpha, ex-COVID history | Alpha, conservative | Tracking error | Worst month vs benchmark |
+### Monthly alpha
+
+In % of the whole portfolio, versus 100% index. The Year column is the sum of the months.
+
+**Total alpha (8% S&P 500 + 8% CIEQPU)**
+
+| Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Year |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2020 | -0.16 | +0.43 | +3.53 | +0.73 | +0.35 | +0.45 | +0.53 | +0.90 | -0.52 | -0.11 | +0.86 | +0.31 | +7.30 |
+| 2021 | -0.02 | +0.35 | +0.24 | +0.24 | +0.08 | +0.38 | +0.09 | +0.35 | -0.27 | +0.45 | +0.12 | +0.31 | +2.32 |
+| 2022 | -0.58 | +0.38 | +0.55 | +0.20 | +0.26 | -0.84 | +0.44 | -0.24 | -0.79 | +0.82 | +0.97 | -0.57 | +0.58 |
+| 2023 | -0.06 | -0.17 | +0.08 | +0.33 | 0.00 | +0.17 | +0.15 | -0.06 | -0.58 | -0.13 | +0.14 | +0.17 | +0.04 |
+| 2024 | -0.11 | +0.23 | +0.13 | -0.32 | +0.21 | +0.26 | +0.10 | -0.13 | -0.02 | -0.16 | +0.22 | -0.09 | +0.33 |
+| 2025 | +0.26 | -0.10 | -0.59 | +1.24 | +0.41 | +0.05 | -0.14 | +0.19 | +0.28 | +0.23 | -0.17 | -0.05 | +1.62 |
+| 2026 | +0.22 | +0.30 | -0.77 | +0.39 | +0.27 | +0.05 | +0.40 | -0.43 | -0.12 | +0.26 | +0.41 | +0.07 | +1.05 |
+
+**From the 8% S&P 500 leg**
+
+| Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Year |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2020 | -0.09 | -0.67 | -1.00 | +1.02 | +0.37 | +0.15 | +0.44 | +0.57 | -0.31 | -0.22 | +0.87 | +0.30 | +1.43 |
+| 2021 | -0.09 | +0.21 | +0.34 | +0.42 | +0.05 | +0.18 | +0.18 | +0.24 | -0.38 | +0.55 | -0.06 | +0.35 | +1.99 |
+| 2022 | -0.42 | -0.25 | +0.29 | -0.71 | 0.00 | -0.68 | +0.72 | -0.35 | -0.76 | +0.61 | +0.41 | -0.49 | -1.64 |
+| 2023 | +0.47 | -0.23 | +0.25 | +0.09 | -0.01 | +0.48 | +0.22 | -0.17 | -0.42 | -0.21 | +0.69 | +0.32 | +1.47 |
+| 2024 | +0.09 | +0.39 | +0.22 | -0.37 | +0.35 | +0.25 | +0.05 | +0.15 | +0.13 | -0.11 | +0.43 | -0.23 | +1.35 |
+| 2025 | +0.19 | -0.14 | -0.48 | -0.09 | +0.47 | +0.37 | +0.14 | +0.13 | +0.26 | +0.15 | -0.01 | -0.03 | +0.96 |
+| 2026 | +0.09 | -0.09 | -0.43 | +0.81 | +0.39 | -0.11 | -0.04 | +0.19 | -0.06 | -0.10 | -0.27 | -0.34 | +0.03 |
+
+**From the 8% CIEQPU leg**
+
+| Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Year |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2020 | -0.07 | +1.11 | +4.53 | -0.29 | -0.02 | +0.30 | +0.08 | +0.33 | -0.20 | +0.11 | -0.01 | +0.01 | +5.87 |
+| 2021 | +0.07 | +0.14 | -0.10 | -0.18 | +0.03 | +0.20 | -0.09 | +0.12 | +0.11 | -0.10 | +0.18 | -0.04 | +0.33 |
+| 2022 | -0.16 | +0.62 | +0.26 | +0.91 | +0.26 | -0.17 | -0.28 | +0.11 | -0.03 | +0.21 | +0.56 | -0.07 | +2.22 |
+| 2023 | -0.53 | +0.06 | -0.17 | +0.24 | 0.00 | -0.31 | -0.07 | +0.11 | -0.16 | +0.08 | -0.55 | -0.15 | -1.43 |
+| 2024 | -0.20 | -0.15 | -0.09 | +0.05 | -0.14 | +0.01 | +0.05 | -0.28 | -0.15 | -0.04 | -0.21 | +0.14 | -1.02 |
+| 2025 | +0.07 | +0.04 | -0.10 | +1.33 | -0.06 | -0.32 | -0.28 | +0.07 | +0.03 | +0.08 | -0.16 | -0.02 | +0.67 |
+| 2026 | +0.14 | +0.39 | -0.34 | -0.42 | -0.12 | +0.16 | +0.43 | -0.62 | -0.06 | +0.37 | +0.68 | +0.40 | +1.03 |
+
+### Alpha statistics
+
+| | Total, 2020-26 | S&P 500 leg | CIEQPU leg | Total, 2021-26 | S&P 500 leg | CIEQPU leg |
+|---|---:|---:|---:|---:|---:|---:|
+| Alpha per year | +1.89% | +0.79% | +1.08% | +0.99% | +0.69% | +0.29% |
+| Tracking error | 1.86% | 1.34% | 2.03% | 1.28% | 1.19% | 1.08% |
+| Information ratio | 1.02 | 0.60 | 0.54 | 0.77 | 0.58 | 0.27 |
+| Months ahead of index | 64% | 57% | 51% | 62% | 57% | 50% |
+| Rolling 12-month periods ahead | 90% | 85% | 62% | 89% | 82% | 54% |
+| Worst month vs index | -0.84% | -1.00% | -0.62% | -0.84% | -0.76% | -0.62% |
+| Worst 12 months vs index | -0.70% | -1.64% | -1.64% | -0.70% | -1.64% | -1.64% |
+
+Each leg alone has had a 12-month stretch 1.6% behind the index; together the worst was 0.7%. The combination has a higher information ratio than either leg.
+
+### Note: the alpha can be scaled
+
+Alpha and tracking error are both proportional to the size of the legs, so the information ratio is unchanged and the size can be set from the tracking-error budget. Scaling can be done by changing the weights, or by holding the legs unfunded (S&P 500 futures, CIEQPU on swap) on top of a full bond portfolio.
+
+| S&P 500 + CIEQPU | Alpha, ex-COVID history | Alpha, conservative | Tracking error | Worst month vs index |
 |---|---:|---:|---:|---:|
 | 4% + 4% | +0.49% | +0.08% | 0.64% | -0.42% |
 | **8% + 8%** | **+0.99%** | **+0.16%** | **1.28%** | **-0.84%** |
 | 12% + 12% | +1.48% | +0.23% | 1.93% | -1.26% |
 | 16% + 16% | +1.97% | +0.31% | 2.57% | -1.68% |
 
-Alpha and tracking error both scale in proportion to sleeve size, so the information ratio does not change; size it from the tracking-error budget.
+### Note: stock selection in the equity leg can boost the return
+
+The equity leg here is the plain S&P 500 index. If the 8% is instead run as a selection of S&P 500 stocks that beats the index, the outperformance adds straight to alpha: every 1% a year of outperformance is worth +0.08% a year at an 8% weight.
+
+| Equity leg beats the S&P 500 by | Extra portfolio alpha per year |
+|---|---:|
+| 1% | +0.08% |
+| 2% | +0.16% |
+| 3% | +0.24% |
+| 5% | +0.40% |
+
+Two cautions: selection can also subtract, and CIEQPU is built on S&P 500 index and constituent options, so a concentrated stock portfolio that drifts far from the index will be less well matched by the hedge. Keeping the selection diversified and close to index beta preserves the offset.
 
 ### Limits of this estimate
 
-- **No GPWB 1-3Y price history was available** (GPW Benchmark publishes only the current level, 1,352.14 on 11 Dec 2026). The historical table therefore holds the benchmark's premium over cash constant at today's 1.03% and ignores co-movement between Polish bonds and the sleeve. With a duration of 2 the benchmark's own volatility is small next to the sleeve's, so tracking error should be close, but year-by-year alpha would shift - notably in 2021-22, when Polish front-end yields rose sharply. A daily index series would let me replace this with the exact figure.
+- **No GPWB 1-3Y price history was available** (GPW Benchmark publishes only the current level, 1,352.14 on 11 Dec 2026). The historical tables therefore hold the index's premium over cash constant at today's 1.03% and ignore co-movement between Polish bonds and the two legs. With a duration of 2 the index's own volatility is small next to the legs', so tracking error should be close, but monthly and yearly alpha would shift - notably in 2021-22, when Polish front-end yields rose sharply. A daily index series would let me replace this with exact figures.
 - **FX hedging is assumed** (rolling USD/PLN forwards, cost already inside the formula through the two cash rates). Unhedged, USD/PLN moves would add roughly 1.5% of tracking error for no expected return.
-- **Duration.** If the 84% simply holds benchmark bonds, portfolio duration is about 1.7 against 2.0, a small short-duration position. Extending the bond part slightly, or holding the sleeve unfunded (S&P futures plus CIEQPU on swap) over a full bond portfolio, removes it.
+- **Duration.** If the 84% simply holds index bonds, portfolio duration is about 1.7 against 2.0, a small short-duration position. Extending the bond part slightly, or holding the legs unfunded over a full bond portfolio, removes it.
 
 ## Why a put-spread dispersion can work as an equity hedge
 
