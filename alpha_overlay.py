@@ -1,10 +1,10 @@
-"""12% S&P 500 + 8% CIEQPU (a 60/40 pair, CIEQPU capped at 8%) inside a Polish 1-3Y government bond portfolio (benchmark GPWB-B1Y3Y).
+"""18.7% S&P 500 + 8% CIEQPU (a 70/30 pair, CIEQPU capped at 8%) inside a Polish 1-3Y government bond portfolio (benchmark GPWB-B1Y3Y).
 
 Run backtest.py first (uses results/history.csv). Outputs results/alpha_*.png, results/alpha.md
 
-Alpha = portfolio (80% benchmark + 12% S&P 500 + 8% CIEQPU, reset monthly) minus 100% benchmark
-      = 12% x [(S&P 500 - USD cash) - (benchmark - PLN cash)]
-      + 8%  x [(CIEQPU  - USD cash) - (benchmark - PLN cash)]
+Alpha = portfolio (73.3% benchmark + 18.7% S&P 500 + 8% CIEQPU, reset monthly) minus 100% benchmark
+      = 18.7% x [(S&P 500 - USD cash) - (benchmark - PLN cash)]
+      + 8%    x [(CIEQPU  - USD cash) - (benchmark - PLN cash)]
 Both legs net of costs and FX-hedged to PLN (hedged return = USD return - USD cash + PLN cash).
 """
 from pathlib import Path
@@ -31,8 +31,8 @@ rf = (df["IRX"] / 100 / bt.ANN).reindex(h.index)
 ex = pd.DataFrame({"spx": h["SPX TR ret"] - rf, "cq": h["CIEQPU ret"] - rf})
 mex = (1 + ex).resample("ME").prod() - 1                       # monthly excess over USD cash
 W_C = 0.08                                                     # CIEQPU weight in the portfolio (maximum)
-W_S = W_C * bt.PAIR[0] / bt.PAIR[1]                            # equity weight follows the pair split: 60/40 -> 12%
-SN, CN = f"S&P 500 ({W_S:.0%})", f"CIEQPU ({W_C:.0%})"
+W_S = W_C * bt.PAIR[0] / bt.PAIR[1]                            # equity weight follows the pair split: 70/30 -> 18.7%
+SN, CN = f"S&P 500 ({W_S:.1%})", f"CIEQPU ({W_C:.0%})"
 # Active return vs 100% benchmark, by leg: each leg replaces benchmark bonds of the same weight
 leg = pd.DataFrame({SN: W_S * (mex["spx"] - BENCH_PREMIUM / 12),
                     CN: W_C * (mex["cq"] - BENCH_PREMIUM / 12)})
@@ -144,7 +144,7 @@ for lab, (ps, pc) in {"70/30": (0.7, 0.3), "60/40": (0.6, 0.4)}.items():
     }
 CMP = pd.DataFrame(CMP)
 
-txt = [f"Alpha = ({1 - W_S - W_C:.0%} GPWB 1-3Y + {W_S:.0%} S&P 500 + {W_C:.0%} CIEQPU) minus 100% GPWB 1-3Y.",
+txt = [f"Alpha = ({1 - W_S - W_C:.1%} GPWB 1-3Y + {W_S:.1%} S&P 500 + {W_C:.0%} CIEQPU) minus 100% GPWB 1-3Y.",
        "\n## Inputs\n", f"- Benchmark GPWB-B1Y3Y: yield {BENCH_YTM:.2%}, modified duration {BENCH_DUR}",
        f"- PLN cash (WIBOR 3M): {PLN_CASH:.2%}; benchmark premium over cash {BENCH_PREMIUM:.2%}",
        "\n## Forward scenarios\n", bt.md_table(S),
