@@ -60,13 +60,15 @@ def load():
 
 # ---------------------------------------------------------------- portfolio
 # Cost assumptions (average / typical; columns are [SPX leg, CIEQPU leg]).
-#   fee: running cost per year  - SPX: ETF/futures carry; CIEQPU: swap / index access fee
-#   tc : cost per unit of notional traded (half-spread + commission / swap resize)
+#   fee: running cost per year  - SPX: ETF fee / futures carry
+#   tc : cost per unit of notional traded (half-spread + commission)
+# CIEQPU: Citi's costs are already embedded in the published index level, so no
+# further fee or dealing cost is charged on that leg.
 COSTS = {
     "none": {"fee": [0.0, 0.0], "tc": [0.0, 0.0]},
-    "low": {"fee": [0.0003, 0.0040], "tc": [0.0001, 0.0005]},
-    "average": {"fee": [0.0007, 0.0075], "tc": [0.0002, 0.0015]},
-    "high": {"fee": [0.0015, 0.0125], "tc": [0.0005, 0.0030]},
+    "low": {"fee": [0.0003, 0.0], "tc": [0.0001, 0.0]},
+    "average": {"fee": [0.0007, 0.0], "tc": [0.0002, 0.0]},
+    "high": {"fee": [0.0015, 0.0], "tc": [0.0005, 0.0]},
 }
 
 
@@ -295,12 +297,11 @@ def main():
         C[c] = {**{k: fmt(k, s[k]) for k in keys},
                 "Turnover / yr (two-way)": f"{inf['turnover']:.0%}",
                 "Running fees / yr": f"{inf['running fees']:.2%}",
-                "Trading cost / yr": f"{inf['trading cost']:.2%}"}
+                "Trading cost / yr": f"{inf['trading cost']:.3%}"}
     C = pd.DataFrame(C)
     A = pd.DataFrame({c: {"SPX running fee / yr": f"{v['fee'][0]:.2%}",
-                          "CIEQPU running fee / yr": f"{v['fee'][1]:.2%}",
                           "SPX cost per trade": f"{v['tc'][0] * 1e4:.0f} bp",
-                          "CIEQPU cost per trade": f"{v['tc'][1] * 1e4:.0f} bp"}
+                          "CIEQPU (embedded in index)": "0"}
                       for c, v in COSTS.items() if c != "none"})
 
     # weight sweep
