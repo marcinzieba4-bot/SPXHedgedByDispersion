@@ -7,19 +7,20 @@ The two risk legs form a 70/30 pair (70% S&P 500, 30% CIEQPU). CIEQPU is held at
 - Sample: 2020-01-02 to 2026-12-10, daily closes (1,745 days). Weights are reset on the first trading day of each month.
 - Costs: Citi's costs are already embedded in the CIEQPU index level, so nothing further is charged on that leg. The S&P 500 leg carries 0.07% a year running cost and 2 bp per trade. All figures are net.
 - S&P 500 is the total-return index (`^SP500TR`). Sharpe ratios are measured against the 13-week T-bill.
-- Alpha is the portfolio's return minus the return of 100% GPWB 1-3Y (`GPWB-B1Y3Y`).
+- Alpha is the portfolio's return minus the return of 100% GPWB 1-3Y (`GPWB-B1Y3Y`), using the index's actual month-by-month return: official closes from December 2022, and the index rebuilt from BondSpot fixing prices before that.
 
-Run `python backtest.py`, then `python alpha_overlay.py`, `python alpha_ivskew.py` and `python make_pdf.py`. Outputs land in `results/`.
+Run `python backtest.py`, then `python gpwb.py`, `python alpha_overlay.py`, `python alpha_ivskew.py` and `python make_pdf.py`. Outputs land in `results/`.
 
 ## Summary
 
-- **Expected alpha is about +0.5% to +1.7% a year over the index, at about 2.6% tracking error.** That puts the portfolio at roughly 5.4-6.6% a year against the index yield of 4.92%. Over the full 2020-26 history alpha averaged +3.0% a year.
+- **Expected alpha is about +0.5% to +1.7% a year over the index, at about 2.5% tracking error.** That puts the portfolio at roughly 5.4-6.6% a year against the index yield of 4.92%. Measured against the index's actual returns, alpha averaged +3.4% a year over 2020-26 and +2.5% over 2021-26.
 - **The equity leg is the main source**: about +0.6% to +1.5% a year from the 18.7% in the S&P 500, against -0.1% to +0.2% from the 8% in CIEQPU.
-- **This is equity exposure, not a neutral position.** The pair's beta to the S&P 500 is 0.55 and the alpha's correlation with the S&P 500 is +0.8 to +0.9. Alpha averaged +0.67% in months when the S&P rose and -0.41% when it fell.
-- **2022 was a losing year against the index (-1.60%)**: the equity leg cost 3.8% and CIEQPU recovered 2.2% of it. The other six years were ahead.
+- **This is equity exposure, not a neutral position.** The pair's beta to the S&P 500 is 0.55 and the alpha's correlation with the S&P 500 is +0.8 to +0.9. Alpha averaged +0.68% in months when the S&P rose and -0.34% when it fell.
+- **2022 was the one year behind the index, and only just (-0.24%)**: the equity leg cost 2.9% and CIEQPU recovered 2.6% of it. The other six years were ahead.
+- **The bonds themselves had a poor stretch.** GPWB 1-3Y lost 5.0% in 2021 and returned 1.0% in 2022 while cash paid 5.4%, so moving 26.7% out of bonds helped by 1.2-1.4 points in each of those years. Over 2021-26 the index earned 1.2% a year less than cash; today it yields 1.0% more, which is the hurdle used for expected alpha.
 - **The hedge does its job in sell-offs**: the pair lost 4% in the COVID crash and 12% in the 2022 bear market, against 34% and 25% for the S&P 500.
-- **Tracking error is large for a short-bond portfolio.** The worst month against the index was -1.8% and the deepest shortfall -3.5%. The size can be scaled down in the same 70/30 proportion (note below).
-- **Stock selection in the equity leg adds to alpha** (note below). Part 3 shows a version where the equity leg is the long side of the Long/Short IV Skew strategy: in simulation it raises alpha from about +3.0% to +4.6% a year and turns 2022 positive.
+- **Tracking error is large for a short-bond portfolio.** The worst month against the index was -1.5% and the deepest shortfall -2.5%. The size can be scaled down in the same 70/30 proportion (note below).
+- **Stock selection in the equity leg adds to alpha** (note below). Part 3 shows a version where the equity leg is the long side of the Long/Short IV Skew strategy: in simulation it raises alpha from about +3.5% to +5.0% a year and turns 2022 positive.
 
 # Part 1: the 70/30 pair
 
@@ -142,11 +143,34 @@ Cost drag is about 0.05% a year in the average case. Monthly rebalancing trades 
 The 73.3% in bonds is assumed to track the index, so alpha comes from the two legs, each replacing index bonds of the same weight.
 
 ```
-alpha = 18.7% x [ (S&P 500 - USD cash) - (index yield - PLN cash) ]     <- equity leg
-      +  8.0% x [ (CIEQPU  - USD cash) - (index yield - PLN cash) ]     <- dispersion leg
+alpha = 18.7% x [ (S&P 500 - USD cash) - (index return - PLN cash) ]     <- equity leg
+      +  8.0% x [ (CIEQPU  - USD cash) - (index return - PLN cash) ]     <- dispersion leg
 ```
 
-Both legs are FX-hedged into PLN, so each earns PLN cash plus its USD return over USD cash; the bonds it replaces would have earned PLN cash plus the index's premium over cash. Inputs: index yield 4.92% and modified duration 2.02 (GPW Benchmark statistics, 28 Oct 2026); PLN 3M WIBOR 3.89% (6 Nov 2026). Each leg has to beat cash by 1.03% a year to add alpha.
+Both legs are FX-hedged into PLN, so each earns PLN cash plus its USD return over USD cash; the bonds it replaces would have earned the index return. For history, the index return is the actual one, month by month (next section). For expected alpha, the index is assumed to earn its yield: 4.92% with modified duration 2.02 (GPW Benchmark statistics, 28 Oct 2026) against PLN 3M WIBOR of 3.89% (6 Nov 2026), so each leg has to beat cash by 1.03% a year to add alpha.
+
+## The benchmark: GPWB 1-3Y history
+
+GPW Benchmark has published the index only since 28 November 2022 and offers no free download of its history. The series used here has two parts:
+
+- **December 2022 onward: official closes** (month-ends, from the public quote archive listed in Sources).
+- **January 2020 to November 2022: rebuilt** from the daily Treasury BondSpot fixing prices, the same source the Polish_FixedIncome project uses. Fixed-rate and zero-coupon bonds with 1 to 3 years to maturity, membership reset at each month-end, coupons reinvested. Weights are the published portfolio units for 2021 and equal units otherwise.
+
+**Check of the rebuild:** over the 13 months where both exist (December 2022 to December 2023) the rebuilt index returned +8.60% in 2023 against +8.65% official, and no month differed by more than 0.06 points. Using equal units instead of the published units changes 2021 by 0.09 points.
+
+| Year | GPWB 1-3Y return | PLN cash (NBP rate) | Index minus cash | Effect on alpha of holding 26.7% outside the bonds |
+|---|---:|---:|---:|---:|
+| 2020 | +3.25% | +0.51% | +2.75% | -0.73% |
+| 2021 | -5.01% | +0.35% | -5.36% | +1.43% |
+| 2022 | +1.04% | +5.42% | -4.38% | +1.17% |
+| 2023 | +8.65% | +6.66% | +1.99% | -0.53% |
+| 2024 | +5.05% | +5.93% | -0.88% | +0.24% |
+| 2025 | +7.33% | +5.23% | +2.10% | -0.56% |
+| 2026 YTD | +3.54% | +3.64% | -0.11% | +0.03% |
+| **Per year, 2020-26** | +3.32% | +3.94% | -0.61% | +0.16% |
+| **Per year, 2021-26** | +3.33% | +4.52% | -1.19% | +0.32% |
+
+PLN cash is the NBP reference rate. The index fell behind cash in 2021-22, when Polish front-end yields rose from near zero to above 6%, and ran ahead of it in 2020, 2023 and 2025. The last column shows what that means for alpha before the legs earn anything: holding 26.7% outside the bonds helped when the index lagged cash and cost when it beat cash.
 
 ## Expected alpha: what each leg brings
 
@@ -157,7 +181,7 @@ Both legs are FX-hedged into PLN, so each earns PLN cash plus its USD return ove
 | Conservative: equities +4% over cash, CIEQPU = cash | 4.0% | 0.0% | +0.55% | -0.08% | +0.47% | 5.39% |
 | Bad: equities = cash, CIEQPU bleeds as in 2023-24 | 0.0% | -13.7% | -0.19% | -1.18% | -1.37% | 3.55% |
 
-Portfolio return = index yield of 4.92% + total alpha.
+Portfolio return = index yield of 4.92% + total alpha. These scenarios look forward, so they use today's 1.03% hurdle; the historical tables below use the actual index returns.
 
 ## Alpha by year
 
@@ -165,18 +189,18 @@ Yearly figures are the sum of the monthly alphas, so the two legs add up to the 
 
 | Year | S&P 500 (18.7%) | CIEQPU (8%) | Total alpha |
 |---|---:|---:|---:|
-| 2020 | +3.33% | +5.87% | +9.20% |
-| 2021 | +4.65% | +0.33% | +4.98% |
-| 2022 | -3.82% | +2.22% | -1.60% |
-| 2023 | +3.43% | -1.43% | +1.99% |
-| 2024 | +3.16% | -1.02% | +2.14% |
-| 2025 | +2.23% | +0.67% | +2.90% |
-| 2026 YTD | +0.06% | +1.03% | +1.09% |
-| **Average per year** | +1.86% | +1.09% | +2.96% |
+| 2020 | +3.01% | +5.74% | +8.75% |
+| 2021 | +5.86% | +0.85% | +6.71% |
+| 2022 | -2.86% | +2.63% | -0.24% |
+| 2023 | +3.27% | -1.50% | +1.77% |
+| 2024 | +3.51% | -0.87% | +2.63% |
+| 2025 | +2.05% | +0.59% | +2.64% |
+| 2026 YTD | +0.27% | +1.12% | +1.38% |
+| **Average per year** | +2.16% | +1.22% | +3.38% |
 
 ![Alpha by year](results/alpha_by_year.png)
 
-In 2023 and 2024 the equity leg more than paid for the hedge. In 2020, 5.9 of the 9.2 points came from CIEQPU during the sell-off.
+In 2023 and 2024 the equity leg more than paid for the hedge. In 2020, 5.7 of the 8.8 points came from CIEQPU during the sell-off. In 2021 and 2022 about 1.2-1.4 points a year came from holding less in bonds while they lagged cash.
 
 ![Cumulative alpha](results/alpha_cumulative.png)
 
@@ -188,37 +212,37 @@ In % of the whole portfolio, versus 100% index. The Year column is the sum of th
 
 | Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Year |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2020 | -0.28 | -0.47 | +2.20 | +2.08 | +0.85 | +0.65 | +1.12 | +1.65 | -0.93 | -0.40 | +2.01 | +0.71 | +9.20 |
-| 2021 | -0.14 | +0.64 | +0.70 | +0.80 | +0.15 | +0.62 | +0.33 | +0.67 | -0.77 | +1.19 | +0.03 | +0.78 | +4.98 |
-| 2022 | -1.15 | +0.04 | +0.93 | -0.75 | +0.26 | -1.74 | +1.39 | -0.71 | -1.81 | +1.64 | +1.52 | -1.23 | -1.60 |
-| 2023 | +0.56 | -0.48 | +0.42 | +0.45 | -0.02 | +0.82 | +0.43 | -0.29 | -1.14 | -0.41 | +1.05 | +0.60 | +1.99 |
-| 2024 | +0.01 | +0.75 | +0.42 | -0.82 | +0.67 | +0.59 | +0.17 | +0.07 | +0.16 | -0.31 | +0.80 | -0.39 | +2.14 |
-| 2025 | +0.51 | -0.28 | -1.23 | +1.12 | +1.03 | +0.54 | +0.05 | +0.36 | +0.63 | +0.43 | -0.18 | -0.09 | +2.90 |
-| 2026 | +0.34 | +0.18 | -1.35 | +1.46 | +0.79 | -0.09 | +0.35 | -0.19 | -0.20 | +0.12 | +0.05 | -0.38 | +1.09 |
+| 2020 | -0.27 | -0.51 | +1.97 | +1.95 | +0.69 | +0.64 | +1.13 | +1.69 | -0.94 | -0.39 | +2.05 | +0.73 | +8.75 |
+| 2021 | -0.14 | +0.69 | +0.73 | +0.82 | +0.25 | +0.64 | +0.33 | +0.71 | -0.64 | +1.77 | +0.42 | +1.12 | +6.71 |
+| 2022 | -1.10 | +0.22 | +1.58 | -0.29 | +0.20 | -1.30 | +0.92 | -0.47 | -1.53 | +2.17 | +0.68 | -1.32 | -0.24 |
+| 2023 | +0.28 | -0.36 | +0.37 | +0.40 | +0.09 | +0.82 | +0.32 | -0.26 | -1.25 | -0.31 | +1.21 | +0.46 | +1.77 |
+| 2024 | +0.01 | +0.87 | +0.50 | -0.73 | +0.69 | +0.57 | +0.11 | +0.03 | +0.14 | -0.12 | +0.74 | -0.18 | +2.63 |
+| 2025 | +0.57 | -0.26 | -1.26 | +0.87 | +1.15 | +0.60 | -0.01 | +0.39 | +0.61 | +0.37 | -0.26 | -0.12 | +2.64 |
+| 2026 | +0.23 | +0.20 | -0.89 | +1.48 | +0.73 | -0.29 | +0.50 | -0.11 | +0.05 | +0.01 | -0.11 | -0.42 | +1.38 |
 
 **From the 18.7% S&P 500 leg**
 
 | Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Year |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2020 | -0.21 | -1.57 | -2.33 | +2.37 | +0.87 | +0.35 | +1.03 | +1.32 | -0.73 | -0.51 | +2.02 | +0.70 | +3.33 |
-| 2021 | -0.21 | +0.50 | +0.80 | +0.98 | +0.11 | +0.42 | +0.43 | +0.55 | -0.89 | +1.29 | -0.15 | +0.82 | +4.65 |
-| 2022 | -0.98 | -0.58 | +0.67 | -1.65 | 0.00 | -1.58 | +1.67 | -0.82 | -1.78 | +1.43 | +0.96 | -1.15 | -3.82 |
-| 2023 | +1.09 | -0.54 | +0.59 | +0.20 | -0.02 | +1.13 | +0.50 | -0.40 | -0.98 | -0.49 | +1.60 | +0.75 | +3.43 |
-| 2024 | +0.21 | +0.90 | +0.50 | -0.86 | +0.82 | +0.58 | +0.12 | +0.35 | +0.31 | -0.26 | +1.01 | -0.53 | +3.16 |
-| 2025 | +0.44 | -0.32 | -1.13 | -0.21 | +1.09 | +0.87 | +0.33 | +0.30 | +0.60 | +0.35 | -0.02 | -0.06 | +2.23 |
-| 2026 | +0.20 | -0.21 | -1.00 | +1.88 | +0.91 | -0.25 | -0.09 | +0.43 | -0.14 | -0.24 | -0.64 | -0.79 | +0.06 |
+| 2020 | -0.20 | -1.60 | -2.49 | +2.28 | +0.76 | +0.34 | +1.04 | +1.35 | -0.73 | -0.51 | +2.05 | +0.72 | +3.01 |
+| 2021 | -0.21 | +0.53 | +0.82 | +1.00 | +0.19 | +0.43 | +0.43 | +0.58 | -0.79 | +1.70 | +0.13 | +1.06 | +5.86 |
+| 2022 | -0.95 | -0.46 | +1.12 | -1.33 | -0.04 | -1.27 | +1.34 | -0.65 | -1.59 | +1.81 | +0.38 | -1.22 | -2.86 |
+| 2023 | +0.89 | -0.45 | +0.55 | +0.17 | +0.06 | +1.13 | +0.43 | -0.38 | -1.06 | -0.42 | +1.71 | +0.66 | +3.27 |
+| 2024 | +0.21 | +0.99 | +0.56 | -0.80 | +0.83 | +0.56 | +0.08 | +0.32 | +0.30 | -0.13 | +0.97 | -0.38 | +3.51 |
+| 2025 | +0.48 | -0.31 | -1.15 | -0.38 | +1.17 | +0.90 | +0.29 | +0.31 | +0.59 | +0.31 | -0.08 | -0.09 | +2.05 |
+| 2026 | +0.13 | -0.20 | -0.69 | +1.89 | +0.87 | -0.39 | +0.02 | +0.49 | +0.03 | -0.32 | -0.75 | -0.81 | +0.27 |
 
 **From the 8% CIEQPU leg**
 
 | Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Year |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2020 | -0.07 | +1.11 | +4.53 | -0.29 | -0.02 | +0.30 | +0.08 | +0.33 | -0.20 | +0.11 | -0.01 | +0.01 | +5.87 |
-| 2021 | +0.07 | +0.14 | -0.10 | -0.18 | +0.03 | +0.20 | -0.09 | +0.12 | +0.11 | -0.10 | +0.18 | -0.04 | +0.33 |
-| 2022 | -0.16 | +0.62 | +0.26 | +0.91 | +0.26 | -0.17 | -0.28 | +0.11 | -0.03 | +0.21 | +0.56 | -0.07 | +2.22 |
-| 2023 | -0.53 | +0.06 | -0.17 | +0.24 | 0.00 | -0.31 | -0.07 | +0.11 | -0.16 | +0.08 | -0.55 | -0.15 | -1.43 |
-| 2024 | -0.20 | -0.15 | -0.09 | +0.05 | -0.14 | +0.01 | +0.05 | -0.28 | -0.15 | -0.04 | -0.21 | +0.14 | -1.02 |
-| 2025 | +0.07 | +0.04 | -0.10 | +1.33 | -0.06 | -0.32 | -0.28 | +0.07 | +0.03 | +0.08 | -0.16 | -0.02 | +0.67 |
-| 2026 | +0.14 | +0.39 | -0.34 | -0.42 | -0.12 | +0.16 | +0.43 | -0.62 | -0.06 | +0.37 | +0.68 | +0.40 | +1.03 |
+| 2020 | -0.07 | +1.09 | +4.46 | -0.33 | -0.07 | +0.30 | +0.09 | +0.34 | -0.21 | +0.12 | 0.00 | +0.01 | +5.74 |
+| 2021 | +0.07 | +0.16 | -0.09 | -0.17 | +0.07 | +0.20 | -0.09 | +0.13 | +0.15 | +0.07 | +0.30 | +0.06 | +0.85 |
+| 2022 | -0.15 | +0.68 | +0.45 | +1.04 | +0.24 | -0.03 | -0.42 | +0.18 | +0.05 | +0.37 | +0.31 | -0.10 | +2.63 |
+| 2023 | -0.61 | +0.09 | -0.18 | +0.23 | +0.04 | -0.31 | -0.10 | +0.12 | -0.19 | +0.11 | -0.50 | -0.19 | -1.50 |
+| 2024 | -0.20 | -0.11 | -0.06 | +0.07 | -0.14 | +0.01 | +0.03 | -0.30 | -0.16 | +0.01 | -0.23 | +0.20 | -0.87 |
+| 2025 | +0.09 | +0.05 | -0.11 | +1.26 | -0.02 | -0.31 | -0.30 | +0.07 | +0.02 | +0.06 | -0.18 | -0.03 | +0.59 |
+| 2026 | +0.10 | +0.40 | -0.21 | -0.41 | -0.14 | +0.10 | +0.48 | -0.60 | +0.02 | +0.33 | +0.64 | +0.39 | +1.12 |
 
 ## Alpha statistics
 
@@ -226,40 +250,40 @@ In % of the whole portfolio, versus 100% index. The Year column is the sum of th
 
 |  | Total | S&P 500 (18.7%) | CIEQPU (8%) |
 |---|---:|---:|---:|
-| Alpha per year | +2.96% | +1.83% | +1.08% |
-| Tracking error | 2.86% | 3.13% | 2.03% |
-| Information ratio | 1.03 | 0.60 | 0.54 |
-| Months ahead of benchmark | 65% | 57% | 51% |
-| Rolling 12M periods ahead | 88% | 81% | 62% |
-| Worst month vs benchmark | -1.81% | -2.33% | -0.62% |
-| Best month vs benchmark | +2.20% | +2.37% | +4.53% |
-| Worst 12M vs benchmark | -1.68% | -3.83% | -1.64% |
-| Deepest shortfall vs benchmark | -3.53% | -5.00% | -2.63% |
+| Alpha per year | +3.39% | +2.13% | +1.21% |
+| Tracking error | 2.76% | 3.09% | 2.01% |
+| Information ratio | 1.22 | 0.70 | 0.61 |
+| Months ahead of benchmark | 65% | 61% | 57% |
+| Rolling 12M periods ahead | 92% | 86% | 60% |
+| Worst month vs benchmark | -1.53% | -2.49% | -0.61% |
+| Best month vs benchmark | +2.17% | +2.28% | +4.46% |
+| Worst 12M vs benchmark | -0.70% | -2.90% | -1.53% |
+| Deepest shortfall vs benchmark | -2.46% | -4.05% | -2.64% |
 
 **2021-2026 (excludes the COVID crash)**
 
 |  | Total | S&P 500 (18.7%) | CIEQPU (8%) |
 |---|---:|---:|---:|
-| Alpha per year | +1.90% | +1.59% | +0.29% |
-| Tracking error | 2.59% | 2.78% | 1.08% |
-| Information ratio | 0.74 | 0.58 | 0.27 |
-| Months ahead of benchmark | 65% | 57% | 50% |
-| Rolling 12M periods ahead | 85% | 77% | 54% |
-| Worst month vs benchmark | -1.81% | -1.78% | -0.62% |
-| Best month vs benchmark | +1.64% | +1.88% | +1.33% |
-| Worst 12M vs benchmark | -1.68% | -3.83% | -1.64% |
-| Deepest shortfall vs benchmark | -3.53% | -5.00% | -2.63% |
+| Alpha per year | +2.48% | +2.00% | +0.46% |
+| Tracking error | 2.52% | 2.72% | 1.10% |
+| Information ratio | 0.99 | 0.74 | 0.43 |
+| Months ahead of benchmark | 65% | 61% | 57% |
+| Rolling 12M periods ahead | 90% | 84% | 52% |
+| Worst month vs benchmark | -1.53% | -1.59% | -0.61% |
+| Best month vs benchmark | +2.17% | +1.89% | +1.26% |
+| Worst 12M vs benchmark | -0.70% | -2.90% | -1.53% |
+| Deepest shortfall vs benchmark | -2.46% | -3.80% | -2.64% |
 
-The equity leg alone has had a 12-month stretch 3.8% behind the index; with the CIEQPU leg the worst was 1.7%.
+The equity leg alone has had a 12-month stretch 2.9% behind the index; with the CIEQPU leg the worst was 0.7%.
 
 ## Link between alpha and the equity market
 
 |  | Total alpha |
 |---|---:|
-| Correlation with S&P 500 monthly return, 2020-26 | +0.77 |
-| Correlation with S&P 500 monthly return, 2021-26 | +0.92 |
-| Average monthly alpha when S&P 500 rises | +0.67% |
-| Average monthly alpha when S&P 500 falls | -0.41% |
+| Correlation with S&P 500 monthly return, 2020-26 | +0.76 |
+| Correlation with S&P 500 monthly return, 2021-26 | +0.88 |
+| Average monthly alpha when S&P 500 rises | +0.68% |
+| Average monthly alpha when S&P 500 falls | -0.34% |
 
 This alpha is mostly an equity premium with a cushion. It will usually be positive when equities rise and negative when they fall, by less than an unhedged equity position of the same size.
 
@@ -269,10 +293,10 @@ Alpha and tracking error are both proportional to the size of the legs, so the i
 
 | S&P 500 + CIEQPU | Scale | Alpha, ex-COVID history | Alpha, conservative | Tracking error | Worst month vs index |
 |---|---:|---:|---:|---:|---:|
-| 4.7% + 2.0% | 0.25x | +0.48% | +0.12% | 0.65% | -0.45% |
-| 9.3% + 4.0% | 0.5x | +0.95% | +0.24% | 1.29% | -0.90% |
-| 14.0% + 6.0% | 0.75x | +1.43% | +0.35% | 1.94% | -1.36% |
-| **18.7% + 8.0% (CIEQPU at maximum)** | 1x | +1.90% | +0.47% | 2.59% | -1.81% |
+| 4.7% + 2.0% | 0.25x | +0.62% | +0.12% | 0.63% | -0.38% |
+| 9.3% + 4.0% | 0.5x | +1.24% | +0.24% | 1.26% | -0.77% |
+| 14.0% + 6.0% | 0.75x | +1.86% | +0.35% | 1.89% | -1.15% |
+| **18.7% + 8.0% (CIEQPU at maximum)** | 1x | +2.48% | +0.47% | 2.52% | -1.53% |
 
 ## Note: stock selection in the equity leg can boost the return
 
@@ -289,7 +313,9 @@ Two cautions: selection can also subtract by the same amounts, and CIEQPU is bui
 
 ## Limits of this estimate
 
-- **No GPWB 1-3Y price history was available** (GPW Benchmark publishes only the current level, 1,352.14 on 11 Dec 2026). The historical tables hold the index's premium over cash constant at today's 1.03% and ignore co-movement between Polish bonds and the two legs. With a duration of 2 the index's own volatility is small next to the legs', so tracking error should be close, but monthly and yearly alpha would shift - notably in 2021-22, when Polish front-end yields rose sharply. A daily index series would let me replace this with exact figures.
+- **The index before December 2022 is a rebuild, not the official series.** It matched the official index to within 0.06 points a month over the 13 months checked, but its weights are equal units outside 2021 and June-November 2022 is chained from month-end prices only.
+- **PLN cash is the NBP reference rate.** WIBOR 3M was up to about 0.75 points higher during the 2021-22 hikes, so the legs' hedged return, and alpha, is slightly understated in those years.
+- **Historical alpha was helped by a bad period for bonds.** Over 2021-26 the index earned 1.2% a year less than cash, which added about 0.3% a year to alpha. With the index now yielding 1.0% more than cash, that turns into a cost of about 0.3% a year, which the expected-alpha table already includes.
 - **FX hedging is assumed** (rolling USD/PLN forwards, cost already inside the formula through the two cash rates). Unhedged, USD/PLN moves would add roughly 2.5% of tracking error for no expected return.
 - **Duration.** If the 73.3% simply holds index bonds, portfolio duration is about 1.5 against 2.0, a short-duration position of half a year. Extending the bond part, or holding the legs unfunded (S&P 500 futures, CIEQPU on swap) over a full bond portfolio, removes it.
 
@@ -319,20 +345,20 @@ Over this sample the long side beat the S&P 500 by 9.5% a year (5.3% a year sinc
 
 |  | S&P 500 version | IV Skew long version |
 |---|---:|---:|
-| Alpha per year, 2020-26 | +3.04% | +4.60% |
-| Alpha per year, 2021-26 | +2.00% | +2.86% |
-| Tracking error, 2020-26 | 2.85% | 3.19% |
-| Tracking error, 2021-26 | 2.58% | 2.44% |
-| Information ratio, 2020-26 | 1.07 | 1.43 |
-| Information ratio, 2021-26 | 0.78 | 1.17 |
-| Months ahead of index | 67% | 67% |
-| Rolling 12M periods ahead | 88% | 97% |
-| Worst month vs index | -1.81% | -1.54% |
-| Worst 12M vs index | -1.68% | -1.42% |
-| Deepest shortfall vs index | -3.53% | -2.17% |
-| Correlation with S&P 500, 2020-26 | +0.77 | +0.47 |
-| Avg monthly alpha, S&P 500 up | +0.67% | +0.67% |
-| Avg monthly alpha, S&P 500 down | -0.40% | -0.07% |
+| Alpha per year, 2020-26 | +3.49% | +5.05% |
+| Alpha per year, 2021-26 | +2.59% | +3.46% |
+| Tracking error, 2020-26 | 2.75% | 3.06% |
+| Tracking error, 2021-26 | 2.50% | 2.35% |
+| Information ratio, 2020-26 | 1.26 | 1.63 |
+| Information ratio, 2021-26 | 1.03 | 1.46 |
+| Months ahead of index | 67% | 73% |
+| Rolling 12M periods ahead | 92% | 96% |
+| Worst month vs index | -1.53% | -1.35% |
+| Worst 12M vs index | -0.70% | -1.60% |
+| Deepest shortfall vs index | -2.46% | -2.21% |
+| Correlation with S&P 500, 2020-26 | +0.75 | +0.45 |
+| Avg monthly alpha, S&P 500 up | +0.68% | +0.68% |
+| Avg monthly alpha, S&P 500 down | -0.32% | +0.01% |
 
 ![Cumulative alpha, both versions](results/ivskew_cumulative.png)
 
@@ -340,20 +366,20 @@ Over this sample the long side beat the S&P 500 by 9.5% a year (5.3% a year sinc
 
 | Year | S&P 500 version, total alpha | IV Skew long leg (18.7%) | CIEQPU leg (8%) | IV Skew version, total alpha | Added by stock selection |
 |---|---:|---:|---:|---:|---:|
-| 2020 | +9.21% | +8.86% | +5.87% | +14.74% | +5.53% |
-| 2021 | +4.98% | +4.75% | +0.33% | +5.08% | +0.10% |
-| 2022 | -1.60% | -0.26% | +2.22% | +1.96% | +3.57% |
-| 2023 | +1.99% | +1.82% | -1.43% | +0.39% | -1.61% |
-| 2024 | +2.14% | +3.97% | -1.02% | +2.95% | +0.81% |
-| 2025 | +2.90% | +2.91% | +0.67% | +3.58% | +0.68% |
-| 2026 YTD | +1.65% | +2.22% | +0.95% | +3.17% | +1.51% |
-| **Average per year** | +3.04% | +3.47% | +1.08% | +4.55% | +1.51% |
+| 2020 | +8.76% | +8.55% | +5.74% | +14.29% | +5.53% |
+| 2021 | +6.71% | +5.96% | +0.85% | +6.81% | +0.10% |
+| 2022 | -0.24% | +0.70% | +2.63% | +3.33% | +3.57% |
+| 2023 | +1.77% | +1.66% | -1.50% | +0.16% | -1.61% |
+| 2024 | +2.63% | +4.32% | -0.87% | +3.44% | +0.81% |
+| 2025 | +2.64% | +2.73% | +0.59% | +3.32% | +0.68% |
+| 2026 YTD | +2.02% | +2.47% | +1.06% | +3.53% | +1.51% |
+| **Average per year** | +3.47% | +3.77% | +1.21% | +4.98% | +1.51% |
 
 ![Alpha by year, both versions](results/ivskew_by_year.png)
 
-- **Every year is ahead of the index, including 2022** (+1.96% against -1.60% with the S&P 500), because the long side lost far less than the index that year.
+- **Every year is ahead of the index, including 2022** (+3.33% against -0.24% with the S&P 500), because the long side lost far less than the index that year.
 - **Selection added about 1.5% of alpha a year on average**, but not every year: it subtracted 1.6% in 2023, when the index was led by a few very large stocks.
-- **2020 is very large (+14.7%)**, with 5.5 points from selection on top of 5.9 from CIEQPU. Treat it as the top of the range, not a typical year.
+- **2020 is very large (+14.3%)**, with 5.5 points from selection on top of 5.7 from CIEQPU. Treat it as the top of the range, not a typical year.
 
 ## Monthly alpha, IV Skew version
 
@@ -361,13 +387,13 @@ In % of the whole portfolio, versus 100% index. The Year column is the sum of th
 
 | Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Year |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2020 | +0.36 | -0.03 | +4.08 | +2.68 | +1.25 | +1.39 | +0.35 | +2.23 | -0.96 | -0.26 | +3.03 | +0.62 | +14.74 |
-| 2021 | +0.26 | +0.95 | +0.84 | +0.22 | +0.48 | +0.50 | -0.25 | +0.46 | -0.57 | +0.45 | +0.71 | +1.03 | +5.08 |
-| 2022 | -0.65 | +0.69 | +1.10 | -0.13 | +0.29 | -1.54 | +1.00 | -0.08 | -1.28 | +1.45 | +2.08 | -0.98 | +1.96 |
-| 2023 | +0.44 | -0.64 | -0.14 | -0.08 | -0.09 | +0.99 | +0.82 | -0.76 | -1.24 | -0.19 | +0.47 | +0.81 | +0.39 |
-| 2024 | -0.12 | +0.90 | +0.40 | -0.25 | +0.16 | +0.02 | +0.55 | -0.08 | +0.52 | -0.02 | +1.04 | -0.18 | +2.95 |
-| 2025 | +0.21 | +0.10 | -0.74 | +0.90 | +1.23 | +0.14 | +0.27 | +0.39 | +0.61 | +0.50 | -0.29 | +0.25 | +3.58 |
-| 2026 | +1.67 | +1.06 | -1.31 | +0.22 | +0.88 | +0.58 | +0.10 | -0.55 | -0.68 | +0.22 | +0.61 | +0.38 | +3.17 |
+| 2020 | +0.37 | -0.07 | +3.85 | +2.55 | +1.09 | +1.37 | +0.36 | +2.27 | -0.97 | -0.25 | +3.07 | +0.64 | +14.29 |
+| 2021 | +0.26 | +1.00 | +0.87 | +0.25 | +0.59 | +0.52 | -0.25 | +0.50 | -0.43 | +1.03 | +1.10 | +1.37 | +6.81 |
+| 2022 | -0.60 | +0.86 | +1.75 | +0.34 | +0.23 | -1.09 | +0.54 | +0.16 | -1.01 | +1.98 | +1.25 | -1.08 | +3.33 |
+| 2023 | +0.15 | -0.52 | -0.19 | -0.13 | +0.02 | +0.98 | +0.71 | -0.73 | -1.35 | -0.09 | +0.63 | +0.67 | +0.16 |
+| 2024 | -0.12 | +1.03 | +0.48 | -0.16 | +0.17 | 0.00 | +0.48 | -0.12 | +0.50 | +0.17 | +0.97 | +0.04 | +3.44 |
+| 2025 | +0.27 | +0.12 | -0.76 | +0.65 | +1.35 | +0.20 | +0.20 | +0.42 | +0.60 | +0.43 | -0.37 | +0.22 | +3.32 |
+| 2026 | +1.56 | +1.08 | -0.86 | +0.24 | +0.81 | +0.39 | +0.25 | -0.47 | -0.44 | +0.10 | +0.46 | +0.42 | +3.53 |
 
 ## Expected alpha if the selection edge is smaller than in the backtest
 
@@ -456,4 +482,6 @@ These gains outweigh the loss from correlation rising. The correlation premium i
 - [Dispersion trading - Quantpedia](https://quantpedia.com/strategies/dispersion-trading)
 - [Cboe S&P 500 Dispersion Index methodology](https://cdn.cboe.com/resources/indices/documents/methodology-the-dispersion-index.pdf)
 - [GPWB-B1Y3Y index factsheet - GPW Benchmark](https://gpwbenchmark.pl/en-karta-indeksu?isin=PL9999996652)
+- [GPWB-B1Y3Y historical closes - BiznesRadar](https://www.biznesradar.pl/notowania-historyczne/GPWB-B1Y3Y) (official index closes from 28 Nov 2022)
+- [Treasury BondSpot Poland daily bond fixing](https://www.bondspot.pl/fixing_obligacji) (prices used to rebuild the index for 2020-22)
 - [Long/Short IV Skew tear sheet - ZembiHF](https://zembihf.xyz/Strategies/LongShortIVSkew/)

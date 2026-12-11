@@ -173,7 +173,7 @@ def main():
     df.round(4).to_csv(OUT)
     print(df.iloc[[0, -1]])
     off = pd.read_csv(OFFICIAL_CSV, index_col=0, parse_dates=True)["close"]
-    c = pd.DataFrame({"official": off, "rebuilt": df["level"].reindex(off.index, method="ffill")}).dropna()
+    c = pd.DataFrame({"official": off, "rebuilt": df["level"].reindex(off.index, method="ffill")}).dropna().loc[:df.index[-1]]
     r = c.resample("ME").last().pct_change().dropna()
     d = r["rebuilt"] - r["official"]
     n = len(c.resample("ME").last()) - 1
