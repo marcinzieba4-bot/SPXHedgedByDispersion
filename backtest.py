@@ -1,4 +1,4 @@
-"""SPX hedged by dispersion: 70% S&P 500 Total Return + 30% Citi CIEQPU backtest.
+"""SPX hedged by dispersion: 60% S&P 500 Total Return + 40% Citi CIEQPU backtest.
 
 Usage:
     python backtest.py            # uses cached data/market.csv
@@ -24,8 +24,8 @@ OUT.mkdir(exist_ok=True)
 ANN = 252
 
 # categorical slots (fixed order): SPX, CIEQPU, pair
-PAIR = [0.70, 0.30]            # S&P 500 / CIEQPU weights of the pair
-LABEL = "70/30"
+PAIR = [0.60, 0.40]            # S&P 500 / CIEQPU weights of the pair
+LABEL = "60/40"
 COL = {"SPX TR": "#257de0", "CIEQPU": "#f47230", LABEL: "#00b894"}
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 plt.rcParams.update({

@@ -1,10 +1,10 @@
-"""11.2% S&P 500 + 4.8% CIEQPU (a 70/30 pair, 16% sleeve) inside a Polish 1-3Y government bond portfolio (benchmark GPWB-B1Y3Y).
+"""12% S&P 500 + 8% CIEQPU (a 60/40 pair, CIEQPU capped at 8%) inside a Polish 1-3Y government bond portfolio (benchmark GPWB-B1Y3Y).
 
 Run backtest.py first (uses results/history.csv). Outputs results/alpha_*.png, results/alpha.md
 
-Alpha = portfolio (84% benchmark + 11.2% S&P 500 + 4.8% CIEQPU, reset monthly) minus 100% benchmark
-      = 11.2% x [(S&P 500 - USD cash) - (benchmark - PLN cash)]
-      + 4.8%  x [(CIEQPU  - USD cash) - (benchmark - PLN cash)]
+Alpha = portfolio (80% benchmark + 12% S&P 500 + 8% CIEQPU, reset monthly) minus 100% benchmark
+      = 12% x [(S&P 500 - USD cash) - (benchmark - PLN cash)]
+      + 8%  x [(CIEQPU  - USD cash) - (benchmark - PLN cash)]
 Both legs net of costs and FX-hedged to PLN (hedged return = USD return - USD cash + PLN cash).
 """
 from pathlib import Path
@@ -30,9 +30,9 @@ df = bt.load()
 rf = (df["IRX"] / 100 / bt.ANN).reindex(h.index)
 ex = pd.DataFrame({"spx": h["SPX TR ret"] - rf, "cq": h["CIEQPU ret"] - rf})
 mex = (1 + ex).resample("ME").prod() - 1                       # monthly excess over USD cash
-SLEEVE = 0.16                                                  # S&P 500 + CIEQPU share of the portfolio
-W_S, W_C = SLEEVE * bt.PAIR[0], SLEEVE * bt.PAIR[1]            # 70/30 pair -> 11.2% + 4.8%
-SN, CN = f"S&P 500 ({W_S:.1%})", f"CIEQPU ({W_C:.1%})"
+W_C = 0.08                                                     # CIEQPU weight in the portfolio (maximum)
+W_S = W_C * bt.PAIR[0] / bt.PAIR[1]                            # equity weight follows the pair split: 60/40 -> 12%
+SN, CN = f"S&P 500 ({W_S:.0%})", f"CIEQPU ({W_C:.0%})"
 # Active return vs 100% benchmark, by leg: each leg replaces benchmark bonds of the same weight
 leg = pd.DataFrame({SN: W_S * (mex["spx"] - BENCH_PREMIUM / 12),
                     CN: W_C * (mex["cq"] - BENCH_PREMIUM / 12)})
@@ -97,7 +97,7 @@ M = {"Total": month_grid(active), **{c: month_grid(leg[c]) for c in leg}}
 
 # scaling
 wrows = {}
-for k in [0.5, 1.0, 1.5, 0.09 / W_C]:
+for k in [0.25, 0.5, 0.75, 1.0]:
     a = leg.loc["2021":].sum(axis=1) * k
     wrows[f"{k * W_S:.1%} + {k * W_C:.1%}"] = {
         "Scale": f"{k:.3g}x", "Alpha, ex-COVID history": f"{ann(a):+.2%}",
@@ -114,7 +114,37 @@ LINK = pd.DataFrame({"Total alpha": {
     "Average monthly alpha when S&P 500 rises": f"{active[ms > 0].mean():+.2%}",
     "Average monthly alpha when S&P 500 falls": f"{active[ms < 0].mean():+.2%}"}})
 
-txt = [f"Alpha = ({1 - W_S - W_C:.0%} GPWB 1-3Y + {W_S:.1%} S&P 500 + {W_C:.1%} CIEQPU) minus 100% GPWB 1-3Y.",
+# 70/30 vs 60/40 with CIEQPU at its 8% maximum
+beta = lambda y, x: np.cov(y, x)[0, 1] / np.var(x, ddof=1)
+dly = pd.DataFrame({"s": h["SPX TR ret"], "c": h["CIEQPU ret"]})
+R2 = df[["SP500TR", "CIEQPU"]].pct_change().dropna()
+CMP = {}
+for lab, (ps, pc) in {"70/30": (0.7, 0.3), "60/40": (0.6, 0.4)}.items():
+    ws, wc = W_C * ps / pc, W_C
+    al = ws * (mex["spx"] - BENCH_PREMIUM / 12) + wc * (mex["cq"] - BENCH_PREMIUM / 12)
+    pr = bt.rebalanced(R2, [ps, pc], "M")                           # pair, monthly rebalanced, net of costs
+    yrs = al.groupby(al.index.year).sum()
+    te = al.loc["2021":].std() * np.sqrt(12)
+    exc = ann(al.loc["2021":])
+    CMP[f"{lab}: {ws:.1%} S&P 500 + {wc:.0%} CIEQPU"] = {
+        "Bonds": f"{1 - ws - wc:.1%}",
+        "Pair beta to S&P 500, 2020-26": f"{beta(pr, dly.s):+.2f}",
+        "Pair beta to S&P 500, 2021-26": f"{beta(pr.loc['2021':], dly.s.loc['2021':]):+.2f}",
+        "Portfolio equity beta (sleeve x pair beta)": f"{(ws + wc) * beta(pr, dly.s):.3f}",
+        "Alpha correlation with S&P 500, 2020-26": f"{al.corr(ms):+.2f}",
+        "Alpha correlation with S&P 500, 2021-26": f"{al.loc['2021':].corr(ms.loc['2021':]):+.2f}",
+        "Avg monthly alpha, S&P 500 up": f"{al[ms > 0].mean():+.2%}",
+        "Avg monthly alpha, S&P 500 down": f"{al[ms < 0].mean():+.2%}",
+        "Alpha per year, 2020-26": f"{ann(al):+.2%}", "Alpha per year, 2021-26": f"{exc:+.2%}",
+        "Alpha, conservative case": f"{ws * (ERP - BENCH_PREMIUM) - wc * BENCH_PREMIUM:+.2%}",
+        "Tracking error, 2021-26": f"{te:.2%}", "Information ratio, 2021-26": f"{al.loc['2021':].mean() * 12 / te:.2f}",
+        "Alpha in 2020": f"{yrs[2020]:+.2%}", "Alpha in 2022": f"{yrs[2022]:+.2%}",
+        "Alpha in March 2020": f"{al['2020-03'].iloc[0]:+.2%}",
+        "Worst month vs index": f"{al.min():+.2%}", "Worst 12M vs index": f"{((1 + al).rolling(12).apply(np.prod, raw=True) - 1).min():+.2%}",
+    }
+CMP = pd.DataFrame(CMP)
+
+txt = [f"Alpha = ({1 - W_S - W_C:.0%} GPWB 1-3Y + {W_S:.0%} S&P 500 + {W_C:.0%} CIEQPU) minus 100% GPWB 1-3Y.",
        "\n## Inputs\n", f"- Benchmark GPWB-B1Y3Y: yield {BENCH_YTM:.2%}, modified duration {BENCH_DUR}",
        f"- PLN cash (WIBOR 3M): {PLN_CASH:.2%}; benchmark premium over cash {BENCH_PREMIUM:.2%}",
        "\n## Forward scenarios\n", bt.md_table(S),
@@ -124,7 +154,8 @@ txt = [f"Alpha = ({1 - W_S - W_C:.0%} GPWB 1-3Y + {W_S:.1%} S&P 500 + {W_C:.1%} 
        "\n## Historical alpha statistics, 2021-2026 (ex-COVID)\n", bt.md_table(HX),
        "\n## Scaling the sleeve\n", bt.md_table(Wt),
        "\n## Stock selection: S&P 500 leg outperformance per year\n", bt.md_table(SEL),
-       "\n## Link between alpha and the equity market\n", bt.md_table(LINK)]
+       "\n## Link between alpha and the equity market\n", bt.md_table(LINK),
+       "\n## 70/30 vs 60/40 with CIEQPU at 8%\n", bt.md_table(CMP)]
 (OUT / "alpha.md").write_text("\n".join(txt) + "\n")
 print("\n".join(txt))
 
