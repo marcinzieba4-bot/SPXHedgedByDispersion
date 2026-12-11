@@ -1,4 +1,4 @@
-"""SPX hedged by dispersion: 50/50 S&P 500 Total Return + Citi CIEQPU backtest.
+"""SPX hedged by dispersion: 35% S&P 500 Total Return + 65% Citi CIEQPU backtest.
 
 Usage:
     python backtest.py            # uses cached data/market.csv
@@ -23,8 +23,10 @@ DATA, OUT = ROOT / "data", ROOT / "results"
 OUT.mkdir(exist_ok=True)
 ANN = 252
 
-# categorical slots (fixed order): SPX, CIEQPU, 50/50
-COL = {"SPX TR": "#257de0", "CIEQPU": "#f47230", "50/50": "#00b894"}
+# categorical slots (fixed order): SPX, CIEQPU, pair
+PAIR = [0.35, 0.65]            # S&P 500 / CIEQPU weights of the pair
+LABEL = "35/65"
+COL = {"SPX TR": "#257de0", "CIEQPU": "#f47230", LABEL: "#00b894"}
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 plt.rcParams.update({
     "font.size": 10, "axes.edgecolor": GRID, "axes.labelcolor": INK2,
@@ -201,7 +203,7 @@ def charts(navs, r, df):
     ax.set_yticks([75, 100, 150, 200, 300, 400])
     end_labels(ax, {n: 100 * s for n, s in navs.items()}, lambda v: f"{v:.0f}")
     ax.legend(frameon=False, loc="upper left", ncol=3)
-    ax.set_title("Growth of 100 (log scale): S&P 500 TR, CIEQPU, 50/50 monthly rebalanced")
+    ax.set_title(f"Growth of 100 (log scale): S&P 500 TR, CIEQPU, {LABEL} monthly rebalanced")
     ax.margins(x=0.01)
     fig.savefig(OUT / "pnl.png"); plt.close(fig)
 
@@ -279,17 +281,16 @@ def main():
     reb = lambda w, f="M", c=scen, **k: rebalanced(r2, w, f, c, **k)
 
     # all three series are net of costs: single assets are buy-and-hold with running fees
-    base, info = reb([0.5, 0.5], detail=True)
-    r = pd.DataFrame({"SPX TR": reb([1, 0], None), "CIEQPU": reb([0, 1], None), "50/50": base})
+    base, info = reb(PAIR, detail=True)
+    r = pd.DataFrame({"SPX TR": reb([1, 0], None), "CIEQPU": reb([0, 1], None), LABEL: base})
     spx_n, cq_n = r["SPX TR"], r["CIEQPU"]
     navs = {n: (1 + r[n]).cumprod() for n in r}
     yr = charts(navs, r, df)
 
     variants = pd.DataFrame({
-        "50/50 daily rebal": reb([0.5, 0.5], "D"),
-        "50/50 quarterly rebal": reb([0.5, 0.5], "Q"),
-        "50/50 buy & hold": reb([0.5, 0.5], None),
-        "100% SPX + 50% CIEQPU overlay": spx_n + 0.5 * cq_n,
+        f"{LABEL} daily rebal": reb(PAIR, "D"),
+        f"{LABEL} quarterly rebal": reb(PAIR, "Q"),
+        f"{LABEL} buy & hold": reb(PAIR, None),
     })
     S = pd.DataFrame({n: stats(r[n], rf, spx_n) for n in r})
     V = pd.DataFrame({n: stats(variants[n], rf, spx_n) for n in variants})
@@ -297,11 +298,11 @@ def main():
     post = r.loc["2021":]
     X = pd.DataFrame({n: stats(post[n], rf.loc["2021":], post["SPX TR"]) for n in r})
 
-    # cost sensitivity of the 50/50 monthly portfolio
+    # cost sensitivity of the pair
     keys = ["CAGR", "Volatility", "Sharpe (vs T-bill)", "Max drawdown"]
     C = {}
     for c in COSTS:
-        rr, inf = reb([0.5, 0.5], "M", c, detail=True)
+        rr, inf = reb(PAIR, "M", c, detail=True)
         s = stats(rr, rf, spx)
         C[c] = {**{k: fmt(k, s[k]) for k in keys},
                 "Turnover / yr (two-way)": f"{inf['turnover']:.0%}",
@@ -339,12 +340,12 @@ def main():
 
     out = [
         f"Sample: {r.index[0]:%Y-%m-%d} to {r.index[-1]:%Y-%m-%d} ({len(r)} trading days). "
-        f"All series net of costs (scenario: {scen}). 50/50 = monthly rebalanced.",
+        f"All series net of costs (scenario: {scen}). {LABEL} = {PAIR[0]:.0%} S&P 500 TR / {PAIR[1]:.0%} CIEQPU, monthly rebalanced.",
         "\n## Cost assumptions\n", md_table(A),
-        "\n## 50/50 monthly rebalanced under each cost scenario\n", md_table(C),
+        f"\n## {LABEL} monthly rebalanced under each cost scenario\n", md_table(C),
         "\n## Risk statistics\n", md_table(S, fmt),
         "\n## Calendar-year returns\n", md_table(yr, lambda k, v: f"{v:.1%}"),
-        *[x for n in ["50/50", "SPX TR", "CIEQPU"]
+        *[x for n in [LABEL, "SPX TR", "CIEQPU"]
           for x in (f"\n## Monthly returns: {n}\n", md_table(monthly_table(r[n])))],
         "\n## S&P 500 drawdown episodes (> 8%), peak to trough\n", md_table(E),
         "\n## Average daily return by S&P 500 daily-return bucket\n", md_table(B),

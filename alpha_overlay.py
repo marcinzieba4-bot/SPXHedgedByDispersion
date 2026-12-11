@@ -1,10 +1,10 @@
-"""8% S&P 500 + 8% CIEQPU inside a Polish 1-3Y government bond portfolio (benchmark GPWB-B1Y3Y).
+"""4.85% S&P 500 + 9% CIEQPU (a 35/65 pair) inside a Polish 1-3Y government bond portfolio (benchmark GPWB-B1Y3Y).
 
 Run backtest.py first (uses results/history.csv). Outputs results/alpha_*.png, results/alpha.md
 
-Alpha = portfolio (84% benchmark + 8% S&P 500 + 8% CIEQPU, reset monthly) minus 100% benchmark
-      = 8% x [(S&P 500 - USD cash) - (benchmark - PLN cash)]
-      + 8% x [(CIEQPU  - USD cash) - (benchmark - PLN cash)]
+Alpha = portfolio (86.15% benchmark + 4.85% S&P 500 + 9% CIEQPU, reset monthly) minus 100% benchmark
+      = 4.85% x [(S&P 500 - USD cash) - (benchmark - PLN cash)]
+      + 9%    x [(CIEQPU  - USD cash) - (benchmark - PLN cash)]
 Both legs net of costs and FX-hedged to PLN (hedged return = USD return - USD cash + PLN cash).
 """
 from pathlib import Path
@@ -30,12 +30,14 @@ df = bt.load()
 rf = (df["IRX"] / 100 / bt.ANN).reindex(h.index)
 ex = pd.DataFrame({"spx": h["SPX TR ret"] - rf, "cq": h["CIEQPU ret"] - rf})
 mex = (1 + ex).resample("ME").prod() - 1                       # monthly excess over USD cash
-W = 0.08                                                       # weight of each leg, reset monthly
-# Active return vs 100% benchmark, by leg: each 8% replaces 8% of benchmark bonds
-leg = pd.DataFrame({"S&P 500 (8%)": W * (mex["spx"] - BENCH_PREMIUM / 12),
-                    "CIEQPU (8%)": W * (mex["cq"] - BENCH_PREMIUM / 12)})
+W_C = 0.09                                                     # CIEQPU weight in the portfolio
+W_S = W_C * bt.PAIR[0] / bt.PAIR[1]                            # S&P 500 weight (35/65 pair) = 4.85%
+SN, CN = f"S&P 500 ({W_S:.2%})", f"CIEQPU ({W_C:.0%})"
+# Active return vs 100% benchmark, by leg: each leg replaces benchmark bonds of the same weight
+leg = pd.DataFrame({SN: W_S * (mex["spx"] - BENCH_PREMIUM / 12),
+                    CN: W_C * (mex["cq"] - BENCH_PREMIUM / 12)})
 active = leg.sum(axis=1)
-LEGCOL = {"S&P 500 (8%)": bt.COL["SPX TR"], "CIEQPU (8%)": bt.COL["CIEQPU"]}
+LEGCOL = {SN: bt.COL["SPX TR"], CN: bt.COL["CIEQPU"]}
 
 
 def ann(x):
@@ -56,7 +58,7 @@ def summary(a):
 
 
 def cols(d):
-    return pd.DataFrame({"Total (8% + 8%)": summary(d.sum(axis=1)), **{c: summary(d[c]) for c in d}})
+    return pd.DataFrame({"Total": summary(d.sum(axis=1)), **{c: summary(d[c]) for c in d}})
 
 
 H = cols(leg)
@@ -71,9 +73,9 @@ scen = {
 }
 rows = {}
 for k, (s, c) in scen.items():
-    a_s, a_c = W * (s - BENCH_PREMIUM), W * (c - BENCH_PREMIUM)
+    a_s, a_c = W_S * (s - BENCH_PREMIUM), W_C * (c - BENCH_PREMIUM)
     rows[k] = {"S&P 500 over cash": f"{s:.1%}", "CIEQPU over cash": f"{c:.1%}",
-               "Alpha from S&P 500 (8%)": f"{a_s:+.2%}", "Alpha from CIEQPU (8%)": f"{a_c:+.2%}",
+               f"Alpha from {SN}": f"{a_s:+.2%}", f"Alpha from {CN}": f"{a_c:+.2%}",
                "Total alpha": f"{a_s + a_c:+.2%}", "Portfolio return": f"{BENCH_YTM + a_s + a_c:.2%}"}
 S = pd.DataFrame(rows).T
 
@@ -91,21 +93,28 @@ def month_grid(a):
     return g.map(lambda v: "" if pd.isna(v) else f"{v * 100:+.2f}".replace("-0.00", "0.00").replace("+0.00", "0.00"))
 
 
-M = {"Total (8% S&P 500 + 8% CIEQPU)": month_grid(active), **{c: month_grid(leg[c]) for c in leg}}
+M = {"Total": month_grid(active), **{c: month_grid(leg[c]) for c in leg}}
 
 # scaling
 wrows = {}
-for w in [0.04, 0.08, 0.12, 0.16]:
-    a = leg.loc["2021":].sum(axis=1) * w / W
-    wrows[f"{w:.0%} + {w:.0%}"] = {"Alpha, ex-COVID history": f"{ann(a):+.2%}",
-                                  "Alpha, conservative": f"{w * (ERP - 2 * BENCH_PREMIUM):+.2%}",
-                                  "Tracking error": f"{a.std() * np.sqrt(12):.2%}",
-                                  "Worst month vs benchmark": f"{a.min():+.2%}"}
+for k in [0.5, 1.0, 1.5, 2.0]:
+    a = leg.loc["2021":].sum(axis=1) * k
+    wrows[f"{k * W_S:.1%} + {k * W_C:.1%}"] = {
+        "Scale": f"{k:g}x", "Alpha, ex-COVID history": f"{ann(a):+.2%}",
+        "Alpha, conservative": f"{k * (W_S * (ERP - BENCH_PREMIUM) - W_C * BENCH_PREMIUM):+.2%}",
+        "Tracking error": f"{a.std() * np.sqrt(12):.2%}", "Worst month vs index": f"{a.min():+.2%}"}
 Wt = pd.DataFrame(wrows).T
-# stock selection in the equity leg: extra alpha per 1% of outperformance vs S&P 500
-SEL = pd.DataFrame({f"{x:.0%}": {"Extra alpha at 8% equity weight": f"{W * x:+.2%}"} for x in [0.01, 0.02, 0.03, 0.05]}).T
+# stock selection in the equity leg
+SEL = pd.DataFrame({f"{x:.0%}": {"Extra alpha per year": f"{W_S * x:+.3%}"} for x in [0.01, 0.02, 0.03, 0.05]}).T
+# market link of the alpha
+ms = (1 + h["SPX TR ret"]).resample("ME").prod() - 1
+LINK = pd.DataFrame({"Total alpha": {
+    "Correlation with S&P 500 monthly return, 2020-26": f"{active.corr(ms):+.2f}",
+    "Correlation with S&P 500 monthly return, 2021-26": f"{active.loc['2021':].corr(ms.loc['2021':]):+.2f}",
+    "Average monthly alpha when S&P 500 rises": f"{active[ms > 0].mean():+.2%}",
+    "Average monthly alpha when S&P 500 falls": f"{active[ms < 0].mean():+.2%}"}})
 
-txt = ["Alpha = (84% GPWB 1-3Y + 8% S&P 500 + 8% CIEQPU) minus 100% GPWB 1-3Y.",
+txt = [f"Alpha = ({1 - W_S - W_C:.2%} GPWB 1-3Y + {W_S:.2%} S&P 500 + {W_C:.0%} CIEQPU) minus 100% GPWB 1-3Y.",
        "\n## Inputs\n", f"- Benchmark GPWB-B1Y3Y: yield {BENCH_YTM:.2%}, modified duration {BENCH_DUR}",
        f"- PLN cash (WIBOR 3M): {PLN_CASH:.2%}; benchmark premium over cash {BENCH_PREMIUM:.2%}",
        "\n## Forward scenarios\n", bt.md_table(S),
@@ -114,7 +123,8 @@ txt = ["Alpha = (84% GPWB 1-3Y + 8% S&P 500 + 8% CIEQPU) minus 100% GPWB 1-3Y.",
        "\n## Historical alpha statistics, 2020-2026\n", bt.md_table(H),
        "\n## Historical alpha statistics, 2021-2026 (ex-COVID)\n", bt.md_table(HX),
        "\n## Scaling the sleeve\n", bt.md_table(Wt),
-       "\n## Stock selection: S&P 500 leg outperformance per year\n", bt.md_table(SEL)]
+       "\n## Stock selection: S&P 500 leg outperformance per year\n", bt.md_table(SEL),
+       "\n## Link between alpha and the equity market\n", bt.md_table(LINK)]
 (OUT / "alpha.md").write_text("\n".join(txt) + "\n")
 print("\n".join(txt))
 
@@ -123,7 +133,7 @@ cum = leg.cumsum().assign(Total=active.cumsum())
 fig, ax = plt.subplots(figsize=(10, 4.4))
 for c in leg:
     ax.plot(cum.index, cum[c], color=LEGCOL[c], lw=2, label=c)
-ax.plot(cum.index, cum["Total"], color=bt.COL["50/50"], lw=2.4, label="Total alpha")
+ax.plot(cum.index, cum["Total"], color=bt.COL[bt.LABEL], lw=2.4, label="Total alpha")
 ax.axhline(0, color=bt.INK2, lw=0.8)
 ax.yaxis.set_major_formatter(mt.PercentFormatter(1, decimals=0))
 bt.end_labels(ax, {**{c: cum[c] for c in leg}, "Total": cum["Total"]}, lambda v: f"{v:+.1%}")
@@ -145,5 +155,5 @@ ax.set_xticks(x, [f"{y}{' YTD' if y == yl.index[-1] else ''}\ntotal {v * 100:+.1
 ax.yaxis.set_major_formatter(mt.PercentFormatter(1, decimals=0))
 ax.grid(axis="x", visible=False)
 ax.legend(frameon=False, ncol=2, loc="upper right")
-ax.set_title("Alpha vs 100% GPWB 1-3Y by calendar year: contribution of each 8% leg")
+ax.set_title("Alpha vs 100% GPWB 1-3Y by calendar year: contribution of each leg")
 fig.savefig(OUT / "alpha_by_year.png"); plt.close(fig)

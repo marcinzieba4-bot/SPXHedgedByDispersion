@@ -83,7 +83,7 @@ print("\n".join(txt))
 # chart 1: pair beta vs S&P weight under four measures
 ws = np.linspace(0, 0.8, 81)
 lines = {"Daily, 2020-26": bt.COL["SPX TR"], "Monthly, 2020-26": bt.COL["CIEQPU"],
-         "Daily, 2021-26": bt.COL["50/50"], "Ordinary days (S&P move under 2%)": "#f2a600"}
+         "Daily, 2021-26": bt.COL[bt.LABEL], "Ordinary days (S&P move under 2%)": "#f2a600"}
 fig, ax = plt.subplots(figsize=(10, 4.6))
 ser = {}
 for k, c in lines.items():
@@ -102,7 +102,7 @@ fig.savefig(OUT / "neutral_beta.png"); plt.close(fig)
 
 # chart 2: growth of 100, 50/50 vs 30/70
 fig, ax = plt.subplots(figsize=(10, 4.6))
-navs = {"50/50": (100 * (1 + series[0.5]).cumprod(), bt.COL["50/50"]),
+navs = {"50/50": (100 * (1 + series[0.5]).cumprod(), bt.COL[bt.LABEL]),
         "30/70 (market-neutral)": (100 * (1 + series[0.3]).cumprod(), "#6a4ce2"),
         "SPX TR": (100 * (1 + spx).cumprod(), bt.COL["SPX TR"])}
 for n, (s, c) in navs.items():

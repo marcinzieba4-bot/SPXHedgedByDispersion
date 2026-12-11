@@ -9,6 +9,7 @@ CSS = """
 @page { size: A4; margin: 16mm 15mm; }
 body { font: 10.5pt/1.5 -apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif; color: #191919; }
 h1 { font-size: 20pt; margin: 0 0 8pt; }
+h1:not(:first-of-type) { font-size: 17pt; margin-top: 0; break-before: page; }
 h2 { font-size: 14pt; margin: 18pt 0 6pt; border-bottom: 1px solid #e6e6e6; padding-bottom: 3pt; break-after: avoid; break-inside: avoid; }
 h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
 p, li { orphans: 3; widows: 3; }
@@ -23,7 +24,7 @@ code { font-family: Menlo, Consolas, monospace; font-size: 9.5pt; }
 a { color: #257de0; text-decoration: none; }
 """
 md = (ROOT / "README.md").read_text()
-md = md.split("Run `python backtest.py`")[0] + md[md.index("## Result in one paragraph"):]
+md = md.split("Run `python backtest.py`")[0] + md[md.index("## Summary"):]
 body = markdown.markdown(md, extensions=["tables", "fenced_code", "sane_lists"])
 html = f"<!doctype html><meta charset='utf-8'><style>{CSS}</style>{body}"
 tmp = ROOT / "_report.html"
@@ -35,6 +36,6 @@ with sync_playwright() as p:
     pg.pdf(path=str(ROOT / "results" / "report.pdf"), format="A4", print_background=True,
            display_header_footer=True, header_template="<span></span>",
            footer_template="<div style='font-size:8px;color:#888;width:100%;text-align:center'>"
-                           "SPX hedged by dispersion &middot; <span class='pageNumber'></span>/<span class='totalPages'></span></div>")
+                           "S&amp;P 500 + CIEQPU in a Polish 1-3Y bond portfolio &middot; <span class='pageNumber'></span>/<span class='totalPages'></span></div>")
     b.close()
 tmp.unlink()
