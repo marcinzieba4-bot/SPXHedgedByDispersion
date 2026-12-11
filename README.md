@@ -169,6 +169,76 @@ On the 29 worst S&P days CIEQPU fully offset the equity loss; on ordinary down d
 
 If CIEQPU is an excess-return index traded on swap (see caveats), it can be run as an overlay instead: 100% S&P 500 + 50% CIEQPU notional gave 23.8% a year, 19.1% volatility, Sharpe 1.06, max drawdown -16.9% - S&P-like volatility with roughly half the drawdown.
 
+## 8% S&P 500 + 8% CIEQPU inside a Polish 1-3Y bond portfolio (benchmark GPWB 1-3Y)
+
+Here the hedged-equity pair is a 16% sleeve inside a portfolio whose other 84% sits in front-end Polish government bonds, measured against the GPWB 1-3Y index (`GPWB-B1Y3Y`). The 84% is assumed to track the benchmark, so all active return comes from the sleeve. Run `python alpha_overlay.py` to reproduce (`results/alpha.md`).
+
+**How alpha is measured.** The sleeve is FX-hedged into PLN, so it earns PLN cash plus its USD return over USD cash. The 16% of bonds it replaces would have earned PLN cash plus the benchmark's premium over cash. So:
+
+```
+alpha = 16% x [ (sleeve return - USD cash) - (benchmark yield - PLN cash) ]
+```
+
+Inputs: benchmark yield 4.92% and modified duration 2.02 (GPW Benchmark statistics, 28 Oct 2026); PLN 3M WIBOR 3.89% (6 Nov 2026), so the hurdle the sleeve must beat is 1.03% a year over cash. The sleeve is the 50/50 monthly-rebalanced pair, net of costs, from the sections above.
+
+### Expected alpha
+
+| Scenario | Sleeve return over cash | Expected alpha | Benchmark yield | Expected portfolio return |
+|---|---:|---:|---:|---:|
+| History repeats (2020-26) | 12.9% | +1.91% | 4.92% | 6.83% |
+| **Ex-COVID history (2021-26)** | **7.1%** | **+0.98%** | **4.92%** | **5.90%** |
+| Conservative: equities +4% over cash, CIEQPU earns cash | 2.0% | +0.16% | 4.92% | 5.08% |
+| Bad: equities earn cash, CIEQPU bleeds as in 2023-24 | -6.9% | -1.26% | 4.92% | 3.66% |
+
+A reasonable planning range is **+0.2% to +1.0% a year over the benchmark, with about 1.3% tracking error**. The full-sample figure (+1.9%) leans on the COVID crash and should not be budgeted. Break-even is a sleeve return of about 1% a year over cash.
+
+### What it would have looked like
+
+![Cumulative alpha](results/alpha_cumulative.png)
+
+| | 2020-2026 (full) | 2021-2026 (ex-COVID) |
+|---|---:|---:|
+| Alpha per year | 1.89% | 0.99% |
+| Tracking error | 1.86% | 1.28% |
+| Information ratio | 1.02 | 0.77 |
+| Months ahead of benchmark | 64% | 62% |
+| Rolling 12-month periods ahead | 90% | 89% |
+| Worst month vs benchmark | -0.84% | -0.84% |
+| Best month vs benchmark | +3.53% | +1.24% |
+| Worst 12 months vs benchmark | -0.70% | -0.70% |
+| Deepest shortfall vs benchmark | -1.44% | -1.44% |
+
+| Year | Alpha vs benchmark | from S&P 500 (8%) | from CIEQPU (8%) |
+|---|---:|---:|---:|
+| 2020 | +7.49% | +1.27% | +6.72% |
+| 2021 | +2.35% | +2.20% | +0.33% |
+| 2022 | +0.56% | -1.66% | +2.43% |
+| 2023 | +0.03% | +1.52% | -1.37% |
+| 2024 | +0.33% | +1.43% | -0.98% |
+| 2025 | +1.62% | +0.97% | +0.58% |
+| 2026 YTD | +1.05% | -0.05% | +0.98% |
+
+![Alpha by year](results/alpha_by_year.png)
+
+The sleeve was ahead of the benchmark in every calendar year, because the two halves take turns: CIEQPU carried 2020 and 2022, the S&P 500 carried 2021, 2023 and 2024. Holding 8% in the S&P 500 alone would have cost 1.66% against the benchmark in 2022; the pair made 0.56%.
+
+### Sleeve size
+
+| S&P 500 + CIEQPU | Alpha, ex-COVID history | Alpha, conservative | Tracking error | Worst month vs benchmark |
+|---|---:|---:|---:|---:|
+| 4% + 4% | +0.49% | +0.08% | 0.64% | -0.42% |
+| **8% + 8%** | **+0.99%** | **+0.16%** | **1.28%** | **-0.84%** |
+| 12% + 12% | +1.48% | +0.23% | 1.93% | -1.26% |
+| 16% + 16% | +1.97% | +0.31% | 2.57% | -1.68% |
+
+Alpha and tracking error both scale in proportion to sleeve size, so the information ratio does not change; size it from the tracking-error budget.
+
+### Limits of this estimate
+
+- **No GPWB 1-3Y price history was available** (GPW Benchmark publishes only the current level, 1,352.14 on 11 Dec 2026). The historical table therefore holds the benchmark's premium over cash constant at today's 1.03% and ignores co-movement between Polish bonds and the sleeve. With a duration of 2 the benchmark's own volatility is small next to the sleeve's, so tracking error should be close, but year-by-year alpha would shift - notably in 2021-22, when Polish front-end yields rose sharply. A daily index series would let me replace this with the exact figure.
+- **FX hedging is assumed** (rolling USD/PLN forwards, cost already inside the formula through the two cash rates). Unhedged, USD/PLN moves would add roughly 1.5% of tracking error for no expected return.
+- **Duration.** If the 84% simply holds benchmark bonds, portfolio duration is about 1.7 against 2.0, a small short-duration position. Extending the bond part slightly, or holding the sleeve unfunded (S&P futures plus CIEQPU on swap) over a full bond portfolio, removes it.
+
 ## Why a put-spread dispersion can work as an equity hedge
 
 I could not find a public brochure or rulebook for CIEQPU (Citi's index pages returned nothing for this ticker), so the description of the structure comes from your summary - **sell put spreads on the index, buy put spreads on the constituents** - plus what Citi has said publicly about its dispersion platform (listed options only, systematic rolling, rule-based sizing of long and short legs, daily delta hedging) and what the price history shows. Points marked *(inferred)* are my reading of the data, not Citi's documentation.
@@ -234,3 +304,4 @@ These gains outweigh the loss from correlation rising. The correlation premium i
 - [Variance dispersion and correlation swaps - Jacquier & Slaoui](https://arxiv.org/pdf/1004.0125)
 - [Dispersion trading - Quantpedia](https://quantpedia.com/strategies/dispersion-trading)
 - [Cboe S&P 500 Dispersion Index methodology](https://cdn.cboe.com/resources/indices/documents/methodology-the-dispersion-index.pdf)
+- [GPWB-B1Y3Y index factsheet - GPW Benchmark](https://gpwbenchmark.pl/en-karta-indeksu?isin=PL9999996652)
