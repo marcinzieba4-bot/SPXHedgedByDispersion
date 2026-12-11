@@ -12,11 +12,12 @@ import numpy as np
 import pandas as pd
 
 import backtest as bt
+import gpwb
 
 OUT = bt.OUT
 W_C = 0.08
 W_E = W_C * bt.PAIR[0] / bt.PAIR[1]            # 18.67%
-PREM = 0.0492 - 0.0389                         # index yield minus PLN cash
+PREM = 0.0492 - 0.0389                         # today's index yield minus PLN cash (forward scenarios)
 ERP = 0.04
 VIOLET = "#6a4ce2"
 
@@ -32,9 +33,10 @@ beta = lambda y, x: np.cov(y, x)[0, 1] / np.var(x, ddof=1)
 mex = pd.DataFrame({k: mo(r[k] - rf) for k in r})
 ms = mo(r["SP500TR"])
 
-legs = {"S&P 500 version": W_E * (mex["SP500TR"] - PREM / 12),
-        "IV Skew long version": W_E * (mex["LONG"] - PREM / 12)}
-cq = W_C * (mex["CIEQPU"] - PREM / 12)
+bx = gpwb.monthly(end=r.index[-1])["excess"].reindex(mex.index)   # actual benchmark return minus PLN cash
+legs = {"S&P 500 version": W_E * (mex["SP500TR"] - bx),
+        "IV Skew long version": W_E * (mex["LONG"] - bx)}
+cq = W_C * (mex["CIEQPU"] - bx)
 tot = {k: v + cq for k, v in legs.items()}
 sel = W_E * (mex["LONG"] - mex["SP500TR"])           # what stock selection adds
 

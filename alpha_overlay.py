@@ -6,6 +6,8 @@ Alpha = portfolio (73.3% benchmark + 18.7% S&P 500 + 8% CIEQPU, reset monthly) m
       = 18.7% x [(S&P 500 - USD cash) - (benchmark - PLN cash)]
       + 8%    x [(CIEQPU  - USD cash) - (benchmark - PLN cash)]
 Both legs net of costs and FX-hedged to PLN (hedged return = USD return - USD cash + PLN cash).
+History uses the actual month-by-month benchmark return (index rebuilt in gpwb.py) and the NBP rate as PLN cash;
+the forward scenarios use today's index yield minus WIBOR 3M.
 """
 from pathlib import Path
 
@@ -17,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 import backtest as bt
+import gpwb
 
 OUT = bt.OUT
 BENCH_YTM = 0.0492              # GPWB-B1Y3Y yield to maturity, GPW Benchmark stats 28 Oct 2026
@@ -33,9 +36,11 @@ mex = (1 + ex).resample("ME").prod() - 1                       # monthly excess 
 W_C = 0.08                                                     # CIEQPU weight in the portfolio (maximum)
 W_S = W_C * bt.PAIR[0] / bt.PAIR[1]                            # equity weight follows the pair split: 70/30 -> 18.7%
 SN, CN = f"S&P 500 ({W_S:.1%})", f"CIEQPU ({W_C:.0%})"
+# Actual benchmark, month by month: index return minus PLN cash
+BM = gpwb.monthly(end=h.index[-1]).reindex(mex.index)
+bx = BM["excess"]
 # Active return vs 100% benchmark, by leg: each leg replaces benchmark bonds of the same weight
-leg = pd.DataFrame({SN: W_S * (mex["spx"] - BENCH_PREMIUM / 12),
-                    CN: W_C * (mex["cq"] - BENCH_PREMIUM / 12)})
+leg = pd.DataFrame({SN: W_S * (mex["spx"] - bx), CN: W_C * (mex["cq"] - bx)})
 active = leg.sum(axis=1)
 LEGCOL = {SN: bt.COL["SPX TR"], CN: bt.COL["CIEQPU"]}
 
@@ -79,6 +84,15 @@ for k, (s, c) in scen.items():
                "Total alpha": f"{a_s + a_c:+.2%}", "Portfolio return": f"{BENCH_YTM + a_s + a_c:.2%}"}
 S = pd.DataFrame(rows).T
 
+# the benchmark itself, year by year
+by = BM.groupby(BM.index.year).apply(lambda g: (1 + g[["bench", "cash"]]).prod() - 1)
+by.loc["Per year, 2020-26"] = (1 + BM[["bench", "cash"]]).prod() ** (12 / len(BM)) - 1
+by.loc["Per year, 2021-26"] = (1 + BM.loc["2021":, ["bench", "cash"]]).prod() ** (12 / len(BM.loc["2021":])) - 1
+B = pd.DataFrame({"GPWB 1-3Y return": by["bench"], "PLN cash (NBP rate)": by["cash"],
+                  "Index minus cash": by["bench"] - by["cash"]}).map(lambda v: f"{v:+.2%}")
+B["Cost of holding the sleeve instead of bonds"] = [f"{-(W_S + W_C) * (a - b):+.2%}" for a, b in zip(by["bench"], by["cash"])]
+B = B.rename(columns={"Cost of holding the sleeve instead of bonds": f"Effect on alpha of not holding {W_S + W_C:.1%} in bonds"})
+
 # yearly alpha (sum of monthly alpha, so the two legs add up to the total)
 yl = leg.groupby(leg.index.year).sum()
 yl.loc["Average per year"] = leg.sum() / (len(leg) / 12)
@@ -121,7 +135,7 @@ R2 = df[["SP500TR", "CIEQPU"]].pct_change().dropna()
 CMP = {}
 for lab, (ps, pc) in {"70/30": (0.7, 0.3), "60/40": (0.6, 0.4)}.items():
     ws, wc = W_C * ps / pc, W_C
-    al = ws * (mex["spx"] - BENCH_PREMIUM / 12) + wc * (mex["cq"] - BENCH_PREMIUM / 12)
+    al = ws * (mex["spx"] - bx) + wc * (mex["cq"] - bx)
     pr = bt.rebalanced(R2, [ps, pc], "M")                           # pair, monthly rebalanced, net of costs
     yrs = al.groupby(al.index.year).sum()
     te = al.loc["2021":].std() * np.sqrt(12)
@@ -148,6 +162,7 @@ txt = [f"Alpha = ({1 - W_S - W_C:.1%} GPWB 1-3Y + {W_S:.1%} S&P 500 + {W_C:.0%} 
        "\n## Inputs\n", f"- Benchmark GPWB-B1Y3Y: yield {BENCH_YTM:.2%}, modified duration {BENCH_DUR}",
        f"- PLN cash (WIBOR 3M): {PLN_CASH:.2%}; benchmark premium over cash {BENCH_PREMIUM:.2%}",
        "\n## Forward scenarios\n", bt.md_table(S),
+       "\n## The benchmark: rebuilt GPWB 1-3Y vs PLN cash\n", bt.md_table(B),
        "\n## Alpha by calendar year (sum of monthly alpha)\n", bt.md_table(Y),
        *[x for k, g in M.items() for x in (f"\n## Monthly alpha, % of portfolio: {k}\n", bt.md_table(g))],
        "\n## Historical alpha statistics, 2020-2026\n", bt.md_table(H),
