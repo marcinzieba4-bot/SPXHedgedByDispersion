@@ -151,6 +151,15 @@ def md_table(df, f=lambda k, v: v):
     return "\n".join(lines)
 
 
+def monthly_table(r):
+    """Year x month return grid with a full-year column."""
+    m = (1 + r).resample("ME").prod() - 1
+    g = m.groupby([m.index.year, m.index.month]).first().unstack()
+    g.columns = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][:len(g.columns)]
+    g["Year"] = (1 + r).groupby(r.index.year).prod() - 1
+    return g.apply(lambda c: c.map(lambda v: "" if pd.isna(v) else f"{v:.1%}".replace("-0.0%", "0.0%")))
+
+
 def episodes(nav, thresh=-0.08):
     """Peak-to-trough windows of nav with depth beyond thresh."""
     d, out, start = dd(nav), [], None
@@ -335,6 +344,8 @@ def main():
         "\n## 50/50 monthly rebalanced under each cost scenario\n", md_table(C),
         "\n## Risk statistics\n", md_table(S, fmt),
         "\n## Calendar-year returns\n", md_table(yr, lambda k, v: f"{v:.1%}"),
+        *[x for n in ["50/50", "SPX TR", "CIEQPU"]
+          for x in (f"\n## Monthly returns: {n}\n", md_table(monthly_table(r[n])))],
         "\n## S&P 500 drawdown episodes (> 8%), peak to trough\n", md_table(E),
         "\n## Average daily return by S&P 500 daily-return bucket\n", md_table(B),
         "\n## Hedge weight sweep (CIEQPU weight, rest in SPX TR, monthly rebalanced)\n",
