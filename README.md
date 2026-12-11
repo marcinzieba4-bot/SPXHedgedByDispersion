@@ -169,6 +169,75 @@ On the 29 worst S&P days CIEQPU fully offset the equity loss; on ordinary down d
 
 If CIEQPU is an excess-return index traded on swap (see caveats), it can be run as an overlay instead: 100% S&P 500 + 50% CIEQPU notional gave 23.8% a year, 19.1% volatility, Sharpe 1.06, max drawdown -16.9% - S&P-like volatility with roughly half the drawdown.
 
+## Market-neutral weights
+
+A 50/50 split is not market-neutral. In ordinary markets it is net long (beta to the S&P 500 of about +0.3), and in sell-offs it is flat to positive. That is the profile of a defensive equity holding: it keeps roughly 40% of the upside and little of the downside. To make the pair neutral, the S&P 500 weight has to come down to **about 30%, with 70% in CIEQPU**. Run `python neutral.py` to reproduce (`results/neutral.md`).
+
+### Why there is no single neutral weight
+
+CIEQPU's sensitivity to the S&P 500 is not constant. It is small on ordinary days and very large in sell-offs, so the neutral weight depends on what you want to be neutral to.
+
+| How CIEQPU's beta is measured | CIEQPU beta to S&P 500 | S&P 500 weight that makes the pair neutral |
+|---|---:|---:|
+| Daily returns, 2020-26 | -0.36 | 27% |
+| Monthly returns, 2020-26 | -0.69 | 41% |
+| Daily returns, 2021-26 | -0.29 | 23% |
+| Monthly returns, 2021-26 | -0.33 | 25% |
+| Ordinary days only (S&P move under 2%) | -0.17 | 15% |
+| Sell-off days only (S&P below -2%) | -1.63 | 62% |
+| Rally days only (S&P above +2%) | +0.21 | none |
+
+![Neutral weights](results/neutral_beta.png)
+
+Most measures put the neutral point between 23% and 41% S&P 500. 50/50 is neutral only to sell-off days, which is why it behaves defensively.
+
+### What each split looks like
+
+Monthly rebalanced, net of costs. Weights are S&P 500 / CIEQPU.
+
+| Split | Beta, daily | Beta, monthly | Beta, daily 2021-26 | Avg month when S&P up | Avg month when S&P down | Sharpe | Sharpe 2021-26 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 60&nbsp;/&nbsp;40 | +0.41 | +0.32 | +0.47 | +2.4% | -0.4% | 1.07 | 0.80 |
+| 50&nbsp;/&nbsp;50 | +0.27 | +0.16 | +0.34 | +1.9% | +0.4% | 1.11 | 0.79 |
+| 40&nbsp;/&nbsp;60 | +0.14 | -0.01 | +0.21 | +1.5% | +1.2% | 1.06 | 0.72 |
+| 35&nbsp;/&nbsp;65 | +0.08 | -0.10 | +0.15 | +1.2% | +1.6% | 1.02 | 0.67 |
+| **30&nbsp;/&nbsp;70** | **+0.01** | **-0.18** | **+0.09** | **+1.0%** | **+1.9%** | **0.97** | **0.62** |
+| 25&nbsp;/&nbsp;75 | -0.05 | -0.27 | +0.02 | +0.8% | +2.3% | 0.92 | 0.56 |
+| 20&nbsp;/&nbsp;80 | -0.11 | -0.35 | -0.04 | +0.5% | +2.7% | 0.87 | 0.51 |
+
+| Split | COVID crash 2020 | 2022 bear market | Spring 2025 | CAGR | Volatility | Max drawdown | CAGR 2021-26 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 60&nbsp;/&nbsp;40 | +6.8% | -7.9% | -4.6% | 16.1% | 11.9% | -10.2% | 11.3% |
+| 50&nbsp;/&nbsp;50 | +18.1% | -3.4% | -0.9% | 16.4% | 11.7% | -10.7% | 10.8% |
+| 40&nbsp;/&nbsp;60 | +29.9% | +1.2% | +2.9% | 16.6% | 12.5% | -11.2% | 10.3% |
+| 35&nbsp;/&nbsp;65 | +35.9% | +3.6% | +4.8% | 16.7% | 13.1% | -11.6% | 10.0% |
+| **30&nbsp;/&nbsp;70** | **+42.1%** | **+6.0%** | **+6.7%** | **16.7%** | **13.9%** | **-12.1%** | **9.7%** |
+| 25&nbsp;/&nbsp;75 | +48.4% | +8.4% | +8.6% | 16.7% | 14.8% | -12.7% | 9.3% |
+| 20&nbsp;/&nbsp;80 | +54.8% | +10.9% | +10.6% | 16.7% | 15.8% | -13.3% | 9.0% |
+
+![50/50 vs 30/70](results/neutral_pnl.png)
+
+- **30 / 70 is the closest to market-neutral on average**: daily beta of +0.01 over the full sample and +0.09 since 2021, and it earns about the same in months when the S&P rises (+1.0%) as when it falls (+1.9%).
+- **40 / 60 is neutral on monthly returns over the full sample**, but that is driven by 2020; since 2021 it still carries a beta of +0.2.
+- **Neutral on average is not neutral in a crash.** Because CIEQPU's beta jumps in sell-offs, a 30/70 pair turns into a long-crash position: +42% in the COVID crash against +18% for 50/50. It gives up some return in strong rallies in exchange.
+- **The cost of neutrality is efficiency.** 50/50 is close to the best Sharpe ratio (1.11, or 0.79 since 2021); 30/70 drops to 0.97 and 0.62. With less equity, more of the return has to come from CIEQPU's own performance, which since 2021 has been modest.
+
+### The same choice inside the bond portfolio (16% sleeve vs 100% GPWB 1-3Y)
+
+| | 8% + 8% (50/50) | 5.6% + 10.4% (35/65) | 4.8% + 11.2% (30/70) |
+|---|---:|---:|---:|
+| Alpha: history repeats (2020-26) | +1.67% | +1.74% | +1.76% |
+| Alpha: ex-COVID history (2021-26) | +0.87% | +0.75% | +0.71% |
+| Alpha: conservative (equities +4%, CIEQPU earns cash) | +0.16% | +0.06% | +0.03% |
+| Alpha: bad (equities earn cash, CIEQPU bleeds as 2023-24) | -1.26% | -1.59% | -1.70% |
+| Tracking error (2021-26) | 1.28% | 1.35% | 1.42% |
+| Correlation of monthly alpha with S&P 500, 2020-26 | +0.22 | -0.11 | -0.19 |
+| Same, 2021-26 | +0.61 | +0.23 | +0.11 |
+| Alpha in March 2020 | +3.53% | +5.19% | +5.74% |
+| Worst month vs index | -0.84% | -0.75% | -0.75% |
+
+Moving the sleeve from 8% + 8% to about 5% + 11% cuts the link between alpha and the equity market from a correlation of +0.6 to +0.1 (since 2021). The price is a lower expected alpha in normal conditions (+0.03% to +0.7% a year instead of +0.2% to +0.9%), because the equity premium was the more dependable source, and a larger loss if CIEQPU has another stretch like 2023-24.
+
 ## 8% S&P 500 + 8% CIEQPU inside a Polish 1-3Y bond portfolio: alpha vs 100% GPWB 1-3Y
 
 The portfolio is 84% Polish front-end government bonds + 8% S&P 500 + 8% CIEQPU, reset to those weights monthly. **Alpha is the portfolio's return minus the return of holding 100% of the benchmark index, GPWB 1-3Y (`GPWB-B1Y3Y`).** The 84% is assumed to track the index, so alpha comes from the two 8% legs, each of which replaces 8% of index bonds. Run `python alpha_overlay.py` to reproduce (`results/alpha.md`).
